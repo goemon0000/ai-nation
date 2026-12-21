@@ -1,0 +1,19 @@
+{
+  "name": "ai-nation",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "check:determinism": "node scripts/check-determinism.mjs",
+    "check": "npm run typecheck && npm run check:determinism && npm test"
+  },
+  "devDependencies": {
+    "@sinclair/typebox": "0.34.52",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

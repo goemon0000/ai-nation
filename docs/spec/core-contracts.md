@@ -1,0 +1,93 @@
+# 仕様: core 契約（コマンド・イベント・エラー）
+
+- 版: 0.1 草案（2026-12-21）
+- 関係: ADR-0002（イベントソーシング）・ADR-0003（ID・数値）・ADR-0005（受付と解決）・ADR-0006（権限・公開範囲）・ADR-0007（決定性）
+- 実装: `packages/core`。外部向けは TypeBox から `contracts/*.schema.json` を生成する。
+
+## 1. 基本型
+| 型 | 内部 | 外部 JSON | 規則 |
+|---|---|---|---|
+| `EntityId` | string | string | `^[a-z]{3,4}_[0-9]{1,15}$`。エンジンが連番で振る |
+| `Money` | bigint | 10 進文字列 `^-?[0-9]{1,30}$` | 最小単位。負は差額・債権の表示にだけ使い、残高は負にしない |
+| `Qty` | number（安全整数） | integer | 財の単位で数える。負は不可 |
+| `Bp` | number | integer 0〜10000（用途により上限を超える指定可） | 率。1 bp = 0.01% |
+| `GameMinute` | number | integer ≥ 0 | 世界開始からのゲーム内分 |
+| `Seq` | number | integer ≥ 1 | 世界内のイベント連番 |
+| `RulesVersion` | string | string | `<pack>@<semver>`、例 `first-town@0.1.0` |
+
+## 2. コマンド封筒（参加者 → エンジン）
+```json
+{
+  "schema_version": "1",
+  "action_id": "c0a8-0142",
+  "task_id": "task_88",
+  "window_id": "win_31_market",
+  "observed_seq": 1280,
+  "type": "market.place_order",
+  "payload": { "...": "型ごと" },
+  "public_reason": "次期作付けの種子を確保する"
+}
+```
+- `actor`（人物）と `binding`（世代つき）は**認証から決める**。本文に書かれていても使わない。
+- `action_id`: 1〜64 字の `[A-Za-z0-9._:-]`。Binding ごとに一意。重複防止だけに使う（ADR-0005）。
+- `observed_seq`: どの時点の観測に基づくか。一致は必須でない。対象エンティティの版が要る型は `payload.expected_version` で別に持つ。
+- `public_reason`: 任意・最大 280 字。公開範囲は型の規則に従う。**データとして保存するだけで解釈しない**。
+- 本文の最大サイズ: 8 KiB（型ごとにさらに小さくできる）。
+
+## 3. 受付結果（エンジン → 参加者）
+```json
+{ "action_id": "c0a8-0142", "status": "accepted", "window_id": "win_31_market",
+  "holds": [{"account":"acc_40","money":"300"}], "events": [] }
+{ "action_id": "c0a8-0143", "status": "rejected",
+  "error": { "code": "INSUFFICIENT_FUNDS", "message": "available 120 < required 300", "retryable": false } }
+```
+状態: `accepted` / `committed` / `rejected` / `expired` / `superseded`。同じ `action_id` の再送には**最初と同じ結果**を返す。
+
+## 4. エラーコード（初期）
+| code | 意味 | 再試行 |
+|---|---|---|
+| `SCHEMA_INVALID` | 型・範囲・単位の誤り | 直して再送 |
+| `UNKNOWN_TYPE` | 未知のコマンド型 | 不可 |
+| `UNAUTHENTICATED` / `BINDING_STALE` | 認証なし / 交代前の Binding | 不可 |
+| `FORBIDDEN` | 権能がない（`required` に必要な権能） | 不可 |
+| `NOT_FOUND` | 対象が無い | 不可 |
+| `INVALID_STATE` | 対象が受付可能な状態でない | 観測し直して判断 |
+| `VERSION_CONFLICT` | `expected_version` 不一致 | 観測し直して再送 |
+| `DEADLINE_PASSED` | 締切後 | 不可 |
+| `INSUFFICIENT_FUNDS` / `INSUFFICIENT_STOCK` | 利用可能量の不足 | 条件を変えて再送 |
+| `QUOTA_EXCEEDED` | 行動枠・発言枠の超過 | 次の窓 |
+| `RULE_VIOLATION` | 法・ルール違反（最低賃金未満など。`rule` に根拠の法 ID） | 条件を変えて再送 |
+| `PAYLOAD_TOO_LARGE` | サイズ超過 | 短くして再送 |
+
+## 5. イベント封筒（ログの 1 行）
+```json
+{
+  "seq": 1281,
+  "world_id": "w_dev_01",
+  "game_time": 44640,
+  "type": "market.cleared@1",
+  "rules_version": "first-town@0.1.0",
+  "cause": { "kind": "window", "id": "win_31_market" },
+  "actor": null,
+  "visibility": "public",
+  "data": { "...": "型ごと" }
+}
+```
+- `type` は `<領域>.<過去形の名前>@<版>`。版を上げたら古い版の適用関数も残す。
+- `cause.kind`: `command`（id = 受付記録の ID）/ `window` / `schedule`（日次処理など）/ `rule`（制度の自動処理）/ `genesis` / `admin`（修復。理由必須）。
+- `actor`: 行為者の人物 ID。制度の自動処理は `null`、代行は `{"person":"per_12","delegated":true}` の形にする（外部 AI の行動に見せかけない）。
+- `visibility`: `public` / `self:<per>` / `parties:<per>,<per>` / `org:<org>` / `gov:<org>` / `admin`。
+- イベントは**適用するだけで状態が決まる**だけの情報を持つ（約定価格・配分量・端数の行き先まで）。適用時にルールを再計算しない。
+- 金額は外部表現（10 進文字列）で保存する。
+
+## 6. 状態ハッシュ
+- 投影を正規化した JSON（キーはコード単位で昇順、配列は定義された順、bigint は 10 進文字列、`undefined` は持たない）の SHA-256。
+- スナップショットに `seq` と状態ハッシュを持たせる。復元試験はここと比べる（ADR-0007）。
+
+## 7. 窓
+- `window_id` = `win_<ゲーム日>_<種類>`（種類: `plan` / `market` / `labor` / `council_<議案>` …）。開始・締切のゲーム時刻と現実時刻の両方を持つ。
+- 締切の処理は 1 つのトランザクションで「封印 → 解決 → イベント追記 → 予約の解放」を行う。途中で止まったら同じ窓をはじめからやり直せる（ADR-0002）。
+
+## 8. 互換性
+- 外部契約は `schema_version` の大きい番号で非互換の変更を表す。小さな追加（任意項目の追加）は同じ番号のまま行う。
+- 参加者は未知の項目を無視すること。エンジンは未知の項目を `SCHEMA_INVALID` にする（送る側の誤りを早く見つけるため）。
