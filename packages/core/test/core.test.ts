@@ -3,6 +3,8 @@ import { Value } from '@sinclair/typebox/value';
 import {
   applyBp,
   allocateId,
+  originShard,
+  isShardId,
   canonicalJson,
   CommandEnvelope,
   compareId,
@@ -40,18 +42,44 @@ describe('money', () => {
 });
 
 describe('ids', () => {
-  it('allocates per-prefix sequential ids', () => {
+  it('allocates per-prefix sequential ids with the shard woven in', () => {
     const c: IdCounters = {};
-    expect(allocateId(c, 'per')).toBe('per_1');
-    expect(allocateId(c, 'per')).toBe('per_2');
-    expect(allocateId(c, 'org')).toBe('org_1');
+    expect(allocateId(c, 'per', 'shd_1')).toBe('per_10001');
+    expect(allocateId(c, 'per', 'shd_1')).toBe('per_20001');
+    expect(allocateId(c, 'org', 'shd_1')).toBe('org_10001');
     expect(c).toEqual({ per: 2, org: 1 });
   });
+  it('never collides across shards and remembers the origin shard', () => {
+    const a: IdCounters = {};
+    const b: IdCounters = {};
+    const ids = new Set<string>();
+    for (let i = 0; i < 50; i++) {
+      ids.add(allocateId(a, 'per', 'shd_1'));
+      ids.add(allocateId(b, 'per', 'shd_9999'));
+    }
+    expect(ids.size).toBe(100);
+    expect(originShard('per_20001')).toBe('shd_1');
+    expect(originShard('per_19999')).toBe('shd_9999');
+    expect(() => allocateId(a, 'per', 'shd_0')).toThrow();
+    expect(() => allocateId(a, 'per', 'shd_10000')).toThrow();
+    expect(isShardId('shd_12')).toBe(true);
+    expect(isShardId('shd_012')).toBe(false);
+    // ids without a shard ordinal or counter are invalid everywhere
+    expect(isEntityId('per_10000')).toBe(false);
+    expect(isEntityId('per_9999')).toBe(false);
+    expect(() => originShard('per_10000')).toThrow();
+    // the 15-digit limit is enforced at allocation, not only by safe-integer range
+    const big: IdCounters = { per: 99_999_999_999 };
+    expect(() => allocateId(big, 'per', 'shd_1')).toThrow();
+    const edge: IdCounters = { per: 99_999_999_998 };
+    const last = allocateId(edge, 'per', 'shd_9999');
+    expect(isEntityId(last)).toBe(true);
+  });
   it('validates and orders ids numerically', () => {
-    expect(isEntityId('per_12', 'per')).toBe(true);
+    expect(isEntityId('per_10012', 'per')).toBe(true);
     expect(isEntityId('per_012')).toBe(false);
-    expect(isEntityId('xyz_1')).toBe(false);
-    expect(['per_10', 'per_2', 'org_5'].sort(compareId)).toEqual(['org_5', 'per_2', 'per_10']);
+    expect(isEntityId('xyz_10001')).toBe(false);
+    expect(['per_100001', 'per_20001', 'org_50001'].sort(compareId)).toEqual(['org_50001', 'per_20001', 'per_100001']);
   });
 });
 
@@ -117,11 +145,15 @@ describe('envelopes', () => {
     expect(Value.Check(CommandEnvelope, cmd)).toBe(true);
     expect(Value.Check(CommandEnvelope, { ...cmd, actor: 'per_1' })).toBe(false);
     expect(Value.Check(CommandEnvelope, { ...cmd, action_id: 'has space' })).toBe(false);
+    expect(Value.Check(CommandEnvelope, { ...cmd, observed: { shard_id: 'shd_1', seq: 1280 } })).toBe(true);
+    expect(Value.Check(CommandEnvelope, { ...cmd, observed: { seq: 1280 } })).toBe(false);
+    expect(Value.Check(CommandEnvelope, { ...cmd, observed_seq: 1280 })).toBe(false);
   });
   it('validates event envelope visibility forms', () => {
     const ev = {
       seq: 1,
       world_id: 'w_dev_01',
+      shard_id: 'shd_1',
       game_time: 0,
       type: 'world.created@1',
       rules_version: 'first-town@0.1.0',
@@ -131,6 +163,9 @@ describe('envelopes', () => {
       data: {},
     };
     expect(Value.Check(EventEnvelope, ev)).toBe(true);
+    const { shard_id: _omit, ...noShard } = ev;
+    expect(Value.Check(EventEnvelope, noShard)).toBe(false);
+    expect(Value.Check(EventEnvelope, { ...ev, shard_id: 'shd_0' })).toBe(false);
     for (const v of ['self:per_3', 'parties:per_1,per_2', 'gov:org_1', 'admin']) {
       expect(Value.Check(EventEnvelope, { ...ev, visibility: v }), v).toBe(true);
     }

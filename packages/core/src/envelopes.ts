@@ -13,7 +13,12 @@ export const CommandEnvelope = Type.Object(
     action_id: ActionId,
     task_id: Type.Optional(Type.String({ maxLength: 64 })),
     window_id: Type.Optional(Type.String({ maxLength: 64 })),
-    observed_seq: Type.Optional(Type.Integer({ minimum: 0 })),
+    observed: Type.Optional(
+      Type.Object(
+        { shard_id: Type.String({ pattern: '^shd_[1-9][0-9]{0,3}$' }), seq: Type.Integer({ minimum: 0 }) },
+        { additionalProperties: false },
+      ),
+    ),
     type: Type.String({ pattern: '^[a-z_]+\\.[a-z_]+$', maxLength: 64 }),
     payload: Type.Record(Type.String(), Type.Unknown()),
     public_reason: Type.Optional(Type.String({ maxLength: 280 })),
@@ -97,6 +102,7 @@ export const EventEnvelope = Type.Object(
   {
     seq: Type.Integer({ minimum: 1 }),
     world_id: Type.String({ maxLength: 64 }),
+    shard_id: Type.String({ pattern: '^shd_[1-9][0-9]{0,3}$' }),
     game_time: Type.Integer({ minimum: 0 }),
     type: Type.String({ pattern: '^[a-z_]+\\.[a-z_]+@[1-9][0-9]*$' }),
     rules_version: Type.String({ pattern: '^[a-z0-9-]+@[0-9]+\\.[0-9]+\\.[0-9]+$' }),
