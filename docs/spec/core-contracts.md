@@ -56,6 +56,8 @@
 | `DEADLINE_PASSED` | 締切後 | 不可 |
 | `INSUFFICIENT_FUNDS` / `INSUFFICIENT_STOCK` | 利用可能量の不足 | 条件を変えて再送 |
 | `QUOTA_EXCEEDED` | 1 ゲーム日の行動枠・発言枠の超過 | 次のゲーム日の始まり（`retry_after`） |
+| `IDEMPOTENCY_CONFLICT` | 同じ `action_id` で中身が違う再送（spec/time.md §2） | 新しい `action_id` で送る |
+| `MARKET_OPS_EXCEEDED` | 同じ市場の同じ板寄せへの手の操作が 2 回を超えた（time.md §4） | 次の板寄せ |
 | `RULE_VIOLATION` | 法・ルール違反（最低賃金未満など。`rule` に根拠の法 ID） | 条件を変えて再送 |
 | `PAYLOAD_TOO_LARGE` | サイズ超過 | 短くして再送 |
 
