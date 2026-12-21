@@ -52,46 +52,55 @@ export function isLastDayOfSeason(day: number): boolean {
   return calendarOf(day).day_of_season === DAYS_PER_SEASON;
 }
 
-/** 1 日のフェーズ（time.md §3）。順番はこの配列の順で固定。 */
-export const DAY_PHASES = [
-  { name: 'day_start', minute: 0 },
-  { name: 'window_close', minute: 5 * 60 },
-  { name: 'digest', minute: 6 * 60 },
-  { name: 'labor_match', minute: 9 * 60 },
-  { name: 'auction_wheat', minute: 11 * 60 },
-  { name: 'production', minute: 13 * 60 },
-  { name: 'wage_pay', minute: 14 * 60 },
-  { name: 'auction_goods', minute: 15 * 60 },
-  { name: 'settle', minute: 20 * 60 },
-  { name: 'review', minute: 23 * 60 },
+/**
+ * 定時の処理（time.md §3）。ターンではなく、誰の行動も待たない世界の決まった仕事。
+ * 同じゲーム分に重なったらこの配列の順で処理する。
+ */
+export const RECURRING = [
+  { name: 'day_rollover', period: MINUTES_PER_DAY, offset: 0 },
+  { name: 'market_batch', period: 60, offset: 0 },
+  { name: 'labor_batch', period: 60, offset: 30 },
+  { name: 'guard_check', period: 60, offset: 45 },
 ] as const;
-export type PhaseName = (typeof DAY_PHASES)[number]['name'];
+export type RecurringName = (typeof RECURRING)[number]['name'];
 
-export interface PhaseRef {
-  readonly day: number;
-  readonly name: PhaseName;
+/** market_batch の中で市場を解く順（time.md §3）。 */
+export const MARKET_ORDER = ['wheat', 'bread', 'material'] as const;
+
+export interface Occurrence {
+  readonly name: RecurringName;
   readonly minute: number;
 }
 
-export function phaseId(p: { day: number; name: PhaseName }): string {
-  return `phs_${p.day}_${p.name}`;
+export function occurrenceId(o: Occurrence): string {
+  return `rec_${o.name}_${o.minute}`;
 }
 
-/** (from, to] に入るフェーズを時刻順に返す。from は直前に処理を終えたゲーム分（初回は -1）。 */
-export function phasesBetween(fromExclusive: number, toInclusive: number): PhaseRef[] {
+/** 板寄せの ID（time.md §4）。 */
+export function batchId(market: string, minute: number): string {
+  assertNonNegInt(minute, 'minute');
+  return `bat_${market}_${minute}`;
+}
+
+/** (from, to] に入る定時の処理を (ゲーム分, 表の順) で返す。from は直前に処理を終えたゲーム分（初回は -1）。 */
+export function occurrencesBetween(fromExclusive: number, toInclusive: number): Occurrence[] {
   if (!Number.isSafeInteger(fromExclusive) || fromExclusive < -1) throw new RangeError(`bad from: ${fromExclusive}`);
   assertNonNegInt(toInclusive, 'to');
   if (toInclusive < fromExclusive) throw new RangeError('clock cannot go backwards');
-  const out: PhaseRef[] = [];
-  const startDay = fromExclusive < 0 ? 0 : idiv(fromExclusive, MINUTES_PER_DAY);
-  const endDay = idiv(toInclusive, MINUTES_PER_DAY);
-  for (let day = startDay; day <= endDay; day++) {
-    for (const ph of DAY_PHASES) {
-      const m = day * MINUTES_PER_DAY + ph.minute;
-      if (m > fromExclusive && m <= toInclusive) out.push({ day, name: ph.name, minute: m });
+  const out: Occurrence[] = [];
+  // 最小の周期で刻む。周期はすべて 60 の倍数、ずれは 60 未満（試験で確かめる）。
+  const startHour = fromExclusive < 0 ? 0 : idiv(fromExclusive, 60);
+  const endHour = idiv(toInclusive, 60);
+  for (let h = startHour; h <= endHour; h++) {
+    for (const r of RECURRING) {
+      const m = h * 60 + r.offset;
+      if (m % r.period !== r.offset) continue;
+      if (m > fromExclusive && m <= toInclusive) out.push({ name: r.name, minute: m });
     }
   }
-  return out;
+  // 時刻順にする（同じ時刻は表の順のまま）。
+  const rank = (n: RecurringName): number => RECURRING.findIndex((r) => r.name === n);
+  return out.sort((a, b) => (a.minute !== b.minute ? a.minute - b.minute : rank(a.name) - rank(b.name)));
 }
 
 export function formatGameTime(t: GameTime): string {

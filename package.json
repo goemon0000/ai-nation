@@ -1,6 +1,7 @@
 {
   "name": "ai-nation",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": { "node": ">=22.12" },
   "workspaces": ["packages/*"],
