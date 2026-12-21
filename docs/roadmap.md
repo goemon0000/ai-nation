@@ -7,10 +7,10 @@
 |---|---|---|---|
 | 0.1 | 開発指針・ADR | [development-guidelines.md](development-guidelines.md)、ADR-0001〜0010 | 済 2026-12-21 |
 | 0.2 | 仕様: 用語・ID・イベント契約 | [spec/core-contracts.md](spec/core-contracts.md) | 草案 0.1 |
-| 0.3 | 仕様: 時間・窓・継続計画 | `spec/time.md` | 未 |
+| 0.3 | 仕様: 時間・窓・継続計画 | [spec/time.md](spec/time.md) | 0.2（Codex 点検済み） |
 | 0.4 | 仕様: 最初の町の経済 | [spec/economy-first-town.md](spec/economy-first-town.md)（財・レシピ・市場・需要・安定化装置・初期資産） | 0.2（Codex の数値点検済み） |
 | 0.5 | 仕様: 権限・公開範囲 | `spec/authority.md` | 未 |
-| 0.6 | core パッケージ | ID・金額（bigint）・時計・PRNG・イベント型・状態ハッシュ | 一部済（時計以外・試験 15 件） |
+| 0.6 | core パッケージ | ID・金額（bigint）・時計・PRNG・イベント型・状態ハッシュ | 一部済（契約の JSON Schema 生成が残り・試験 23 件） |
 | 0.7 | 台帳・在庫 | 複式台帳、予約、決済、保存則の検査 | 未 |
 | 0.8 | イベントストア | node:sqlite、追記・スナップショット・復元・途中停止からの再開 | 未 |
 | 0.9 | エンジン | コマンド受付・重複防止・窓・板寄せ・継続計画の実行 | 未 |
