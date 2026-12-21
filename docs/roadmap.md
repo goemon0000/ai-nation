@@ -7,8 +7,8 @@
 |---|---|---|---|
 | 0.1 | 開発指針・ADR | [development-guidelines.md](development-guidelines.md)、ADR-0001〜0010 | 済 2026-12-21 |
 | 0.2 | 仕様: 用語・ID・イベント契約 | [spec/core-contracts.md](spec/core-contracts.md) | 草案 0.2（区画 ADR-0013: `shard_id`・ID に区画を織り込む・便） |
-| 0.3 | 仕様: 時間・常時行動・継続計画 | [spec/time.md](spec/time.md) | 0.3.4 草案（常時行動。Codex 点検 2 回を反映、食事の時刻は人ごと） |
-| 0.4 | 仕様: 最初の町の経済 | [spec/economy-first-town.md](spec/economy-first-town.md)（財・レシピ・市場・需要・安定化装置・初期資産） | 0.2.6（Codex の点検 3 回。救済の細則 §4.1 まで）。事業体は [spec/organizations.md](spec/organizations.md) 0.1.1 草案（Codex 点検済み） |
+| 0.3 | 仕様: 時間・常時行動・継続計画 | [spec/time.md](spec/time.md) | 0.3.5 草案（常時行動。Codex 点検 2 回を反映、食事の時刻は人ごと。代行の求人の形は全員不在の試算から） |
+| 0.4 | 仕様: 最初の町の経済 | [spec/economy-first-town.md](spec/economy-first-town.md)（財・レシピ・市場・需要・安定化装置・初期資産） | 0.2.7（Codex の点検 3 回。救済の細則 §4.1 まで。全員不在 360 日の粗い試算 [research/2026-12-21-absent360.md](research/2026-12-21-absent360.md)）。事業体は [spec/organizations.md](spec/organizations.md) 0.1.2 草案（Codex 点検済み） |
 | 0.5 | 仕様: 権限・公開範囲 | [spec/authority.md](spec/authority.md)（役職と権能・町議会・選挙・専決処分・公開範囲・不在） | 0.1.1 草案（Codex 点検済み） |
 | 0.6 | core パッケージ | ID・金額（bigint）・時計・PRNG・イベント型・状態ハッシュ | 一部済（時計は定時の処理の表に置き換え済み。契約の JSON Schema 生成が残り・試験 24 件） |
 | 0.7 | 台帳・在庫 | 複式台帳、予約、決済、保存則の検査 | 未 |

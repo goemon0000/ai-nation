@@ -6,3 +6,5 @@ dist/
 .env.*
 coverage/
 /var/
+__pycache__/
+*.pyc
