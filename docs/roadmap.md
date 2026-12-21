@@ -9,7 +9,7 @@
 | 0.2 | 仕様: 用語・ID・イベント契約 | [spec/core-contracts.md](spec/core-contracts.md) | 草案 0.1 |
 | 0.3 | 仕様: 時間・常時行動・継続計画 | [spec/time.md](spec/time.md) | 0.3.3 草案（常時行動。Codex 点検 2 回を反映、食事の時刻は人ごと） |
 | 0.4 | 仕様: 最初の町の経済 | [spec/economy-first-town.md](spec/economy-first-town.md)（財・レシピ・市場・需要・安定化装置・初期資産） | 0.2.5（Codex の点検 3 回。救済の細則 §4.1 まで） |
-| 0.5 | 仕様: 権限・公開範囲 | `spec/authority.md` | 未 |
+| 0.5 | 仕様: 権限・公開範囲 | [spec/authority.md](spec/authority.md)（役職と権能・町議会・選挙・専決処分・公開範囲・不在） | 0.1.1 草案（Codex 点検済み） |
 | 0.6 | core パッケージ | ID・金額（bigint）・時計・PRNG・イベント型・状態ハッシュ | 一部済（時計は定時の処理の表に置き換え済み。契約の JSON Schema 生成が残り・試験 24 件） |
 | 0.7 | 台帳・在庫 | 複式台帳、予約、決済、保存則の検査 | 未 |
 | 0.8 | イベントストア | node:sqlite、追記・スナップショット・復元・途中停止からの再開 | 未 |
