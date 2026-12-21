@@ -7,8 +7,8 @@
 |---|---|---|---|
 | 0.1 | 開発指針・ADR | [development-guidelines.md](development-guidelines.md)、ADR-0001〜0010 | 済 2026-12-21 |
 | 0.2 | 仕様: 用語・ID・イベント契約 | [spec/core-contracts.md](spec/core-contracts.md) | 草案 0.1 |
-| 0.3 | 仕様: 時間・常時行動・継続計画 | [spec/time.md](spec/time.md) | 0.3 草案（常時行動。ADR-0011）。Codex の点検待ち |
-| 0.4 | 仕様: 最初の町の経済 | [spec/economy-first-town.md](spec/economy-first-town.md)（財・レシピ・市場・需要・安定化装置・初期資産） | 0.2.2（Codex の数値点検済み。救済の書き直しが残り） |
+| 0.3 | 仕様: 時間・常時行動・継続計画 | [spec/time.md](spec/time.md) | 0.3.3 草案（常時行動。Codex 点検 2 回を反映、食事の時刻は人ごと） |
+| 0.4 | 仕様: 最初の町の経済 | [spec/economy-first-town.md](spec/economy-first-town.md)（財・レシピ・市場・需要・安定化装置・初期資産） | 0.2.4（Codex の数値点検済み。救済の書き直しが残り） |
 | 0.5 | 仕様: 権限・公開範囲 | `spec/authority.md` | 未 |
 | 0.6 | core パッケージ | ID・金額（bigint）・時計・PRNG・イベント型・状態ハッシュ | 一部済（時計は定時の処理の表に置き換え済み。契約の JSON Schema 生成が残り・試験 24 件） |
 | 0.7 | 台帳・在庫 | 複式台帳、予約、決済、保存則の検査 | 未 |
