@@ -3,7 +3,7 @@ import type { EntityId, ErrorCode, EventEnvelope, IdPrefix, Prng, SubmitResult }
 import type { LedgerOp, LedgerView } from '@ai-nation/ledger';
 import type { EconomyRules, TimeRules } from '@ai-nation/rules';
 import type { Static, TSchema } from '@sinclair/typebox';
-import type { Derived } from './derived.ts';
+import type { Derived, ModuleIndexes } from './derived.ts';
 import type { OccurrenceKey } from './key.ts';
 import type { ModuleSlice, ScheduleEntry, ShardState, UptimeEntry } from './state.ts';
 
@@ -79,10 +79,10 @@ export interface StateModule<K extends ModuleSlice = ModuleSlice> {
    * holds the results. Data taken over into the state must be copied (`thaw`); it is frozen.
    */
   readonly appliers: Readonly<Record<string, (own: ShardState[K], event: EventEnvelope, all: Readonly<ShardState>) => void>>;
-  /** Rebuild the index of the slice. */
-  derive(state: Readonly<ShardState>): Derived[K & keyof Derived];
+  /** Rebuild the index of the slice; null when it has none. */
+  derive(state: Readonly<ShardState>): ModuleIndexes[K];
   /** Event type -> bring the index up to date, after the applier. */
-  readonly index?: Readonly<Record<string, (index: Derived[K & keyof Derived], event: EventEnvelope, state: Readonly<ShardState>) => void>>;
+  readonly index?: Readonly<Record<string, (index: ModuleIndexes[K], event: EventEnvelope, state: Readonly<ShardState>) => void>>;
   /** Kind of planned occurrence -> does what `ref` names exist and expect it? */
   readonly refs?: Readonly<Record<string, (state: Readonly<ShardState>, ref: string, no: number) => boolean>>;
   /** Broken invariants in words; empty = fine. Must not throw. */

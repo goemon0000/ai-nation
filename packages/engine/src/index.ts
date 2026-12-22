@@ -2,6 +2,7 @@
 import { genesis, GenesisBody } from './flows/genesis.ts';
 import { needs } from './flows/needs.ts';
 import { buildRegistry, type Registry } from './kernel/registry.ts';
+import type { ModuleSlice } from './kernel/state.ts';
 import { people } from './state/people.ts';
 
 /** Kinds of the occurrence table that nobody handles yet. They happen, without events. */
@@ -10,6 +11,7 @@ export const PENDING: readonly string[] = [
   'gov.law_effective',
   'task.deadline',
   'gov.deadline',
+  'org.deadline',
   'shift.end',
   'travel.end',
   'construct.end',
@@ -34,8 +36,22 @@ export const PENDING: readonly string[] = [
   'construct.start',
 ];
 
+/** Slices whose module is not there yet. */
+export const OWNERLESS: readonly ModuleSlice[] = [
+  'social',
+  'orgs',
+  'gov',
+  'land',
+  'market',
+  'labor',
+  'production',
+  'plans',
+  'relief',
+  'mail',
+];
+
 export const createRegistry = (): Registry =>
-  buildRegistry({ modules: [people], flows: [needs], genesis, genesisBody: GenesisBody, pending: PENDING });
+  buildRegistry({ modules: [people], flows: [needs], genesis, genesisBody: GenesisBody, pending: PENDING, ownerless: OWNERLESS });
 
 export { GenesisBody } from './flows/genesis.ts';
 export { AdvanceBody, PauseBody, type EngineInput, type EngineTransaction } from './kernel/input.ts';

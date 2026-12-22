@@ -27,6 +27,17 @@ const MUTANTS = [
   ['next: target excluded', K + 'next.ts', "if (planned.minute > target) return null;", "if (planned.minute >= target) return null;"],
   ['next: recurring before planned', K + 'next.ts', "compareKey(planned, key) < 0)) {", "planned.minute < key.minute)) {"],
   ['next: group ignored', K + 'next.ts', "if (compareKey(at(after.minute), after) > 0)", "if (row.rank > after.rank)"],
+  ['next: condition ignored', K + 'next.ts', "(row.open?.(state, key.minute) ?? true)", "true"],
+  ['next: only one part', K + 'next.ts', "after.no + 1 < (row.parts?.(state) ?? 1)", "after.no + 1 < 1"],
+  ['table: buyback on any last day', K + 'occurrence-table.ts', "state.land.last_harvest_day === toGameTime(minute).day", "state.land.last_harvest_day !== null"],
+  ['table: release after its day', K + 'occurrence-table.ts', "r.day === toGameTime(minute).day && ", ""],
+  ['table: release of nothing', K + 'occurrence-table.ts', " && r.left_kg > 0", ""],
+  ['table: emergency for ever', K + 'occurrence-table.ts', "state.market.bread_short_at === minute", "state.market.bread_short_at !== null"],
+  ['parts: one too few', K + 'person-parts.ts', "+ PART - 1, PART)", ", PART)"],
+  ['parts: wrong part of a person', K + 'person-parts.ts', "idiv(serial - 1, PART)", "idiv(serial, PART)"],
+  // Registry
+  ['registry: slice without an owner', K + 'registry.ts', " && !free.has(s)) throw", " && !free.has(s) && false) throw"],
+  ['registry: ownerless with an owner', K + 'registry.ts', "for (const s of free) if (slices.has(s))", "for (const s of free) if (false)"],
   // Progress, clock, replay
   ['clock: outage counts as uptime', K + 'runtime.ts', "!p.paused && passed <= rules.time.clock.outage_gap_ms", "!p.paused"],
   ['clock: pause counts as uptime', K + 'runtime.ts', "!p.paused && passed <= rules", "passed <= rules"],

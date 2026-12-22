@@ -5,7 +5,7 @@ import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';
 import { genesis, GenesisBody } from '../src/flows/genesis.ts';
 import { needs } from '../src/flows/needs.ts';
-import { brokenInvariants, createRuntime, PENDING, processNext, restoreRuntime, type EngineInput } from '../src/index.ts';
+import { brokenInvariants, createRuntime, OWNERLESS, PENDING, processNext, restoreRuntime, type EngineInput } from '../src/index.ts';
 import { frozenCopy } from '../src/kernel/data.ts';
 import { accept, defineCommand, type Ctx, type Flow, type NewEvent } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
@@ -162,6 +162,7 @@ const testOptions = () => {
       genesis,
       genesisBody: GenesisBody,
       pending: PENDING.filter((k) => k !== 'task.deadline'),
+      ownerless: OWNERLESS,
     }),
   });
 };

@@ -1,0 +1,61 @@
+/** Businesses, their shares, managers and meetings (organizations.md). Owner: `orgs`. */
+
+export type OrgKind = 'farm' | 'bakery' | 'quarry';
+
+export interface Org {
+  id: string;
+  name: string;
+  kind: OrgKind;
+  acc: string;
+  status: 'active' | 'liquidating';
+  manager: string | null;
+  /** Holder (a person or the town) -> number of shares. No zero entries. */
+  shares: Record<string, number>;
+  /** Part of the profit that is paid out this season; null = the default of the rules. */
+  payout_bp: number | null;
+  /** Counts from the next season. */
+  payout_next_bp: number | null;
+  /** Limit on the pay of the manager, set by a meeting; null = none was set. */
+  manager_pay_cap: bigint | null;
+  /** Shares on the first day of the season: who gets the payout. */
+  payees: Record<string, number>;
+  /** Uptime at the last act of the manager. Absent managers are found with it. */
+  manager_seen_ms: number;
+  /** After a dismissal was voted down: no new vote about this manager until that day. */
+  dismissal_rest: { manager: string; until_day: number } | null;
+}
+
+/** What a meeting decides. */
+export type Motion =
+  | { topic: 'elect_manager'; candidates: string[] }
+  | { topic: 'dismiss_manager'; manager: string }
+  | { topic: 'pay_cap'; amount: bigint }
+  /** A contract between the business and somebody who runs it. */
+  | { topic: 'approve_interest'; person: string; subject: string }
+  | { topic: 'issue_shares'; holder: string; shares: number; price: bigint }
+  | { topic: 'liquidate' };
+
+export interface Meeting {
+  /** `bill_…`: anything that is put to a vote, in a business as in the town. */
+  id: string;
+  org_id: string;
+  motion: Motion;
+  opened_at: number;
+  /** Votes by shares, as they were when it opened. */
+  roll: Record<string, number>;
+  /** Not allowed to vote on this one. */
+  excluded: string[];
+  /** Voter -> `yes`, `no`, `abstain`, or the candidate. */
+  votes: Record<string, string>;
+  /** Number of the planned `org.deadline`. */
+  deadline_no: number;
+  /** Times it was opened again for want of votes. */
+  reopened: number;
+}
+
+export interface OrgsSlice {
+  orgs: Record<string, Org>;
+  /** Open meetings only. */
+  meetings: Record<string, Meeting>;
+}
+export const emptyOrgs = (): OrgsSlice => ({ orgs: {}, meetings: {} });

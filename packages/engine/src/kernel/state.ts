@@ -2,7 +2,17 @@
 import type { IdCounters } from '@ai-nation/core';
 import { emptyLedger, type LedgerState } from '@ai-nation/ledger';
 import type { OccurrenceKey } from './key.ts';
+import { emptyGov, type GovSlice } from './slices/gov.ts';
+import { emptyLabor, type LaborSlice } from './slices/labor.ts';
+import { emptyLand, type LandSlice } from './slices/land.ts';
+import { emptyMail, type MailSlice } from './slices/mail.ts';
+import { emptyMarket, type MarketSlice } from './slices/market.ts';
+import { emptyOrgs, type OrgsSlice } from './slices/orgs.ts';
 import { emptyPeople, type PeopleSlice } from './slices/people.ts';
+import { emptyPlans, type PlansSlice } from './slices/plans.ts';
+import { emptyProduction, type ProductionSlice } from './slices/production.ts';
+import { emptyRelief, type ReliefSlice } from './slices/relief.ts';
+import { emptySocial, type SocialSlice } from './slices/social.ts';
 
 export interface WorldSlice {
   world_id: string;
@@ -68,6 +78,16 @@ export interface ShardState {
   quota: Record<string, QuotaUse>;
   ledger: LedgerState;
   people: PeopleSlice;
+  social: SocialSlice;
+  orgs: OrgsSlice;
+  gov: GovSlice;
+  land: LandSlice;
+  market: MarketSlice;
+  labor: LaborSlice;
+  production: ProductionSlice;
+  plans: PlansSlice;
+  relief: ReliefSlice;
+  mail: MailSlice;
 }
 
 export function newState(): ShardState {
@@ -90,8 +110,20 @@ export function newState(): ShardState {
     quota: {},
     ledger: emptyLedger(),
     people: emptyPeople(),
+    social: emptySocial(),
+    orgs: emptyOrgs(),
+    gov: emptyGov(),
+    land: emptyLand(),
+    market: emptyMarket(),
+    labor: emptyLabor(),
+    production: emptyProduction(),
+    plans: emptyPlans(),
+    relief: emptyRelief(),
+    mail: emptyMail(),
   };
 }
 
+/** Slices of the kernel and the ledger. */
+export const KERNEL_SLICES = ['world', 'progress', 'ids', 'schedule', 'quota', 'ledger'] as const;
 /** Slices owned by a state module (the others belong to the kernel and the ledger). */
-export type ModuleSlice = Exclude<keyof ShardState, 'world' | 'progress' | 'ids' | 'schedule' | 'quota' | 'ledger'>;
+export type ModuleSlice = Exclude<keyof ShardState, (typeof KERNEL_SLICES)[number]>;

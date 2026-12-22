@@ -4,15 +4,19 @@ import type { NewTransaction, StoredInput } from '@ai-nation/store';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { needs } from '../src/flows/needs.ts';
 import { genesis, GenesisBody } from '../src/flows/genesis.ts';
-import { createRegistry, PENDING, type EngineInput, type EngineTransaction } from '../src/index.ts';
+import { createRegistry, OWNERLESS, PENDING, type EngineInput, type EngineTransaction } from '../src/index.ts';
+import { deriveKernel } from '../src/kernel/derived.ts';
+import { nextOccurrence } from '../src/kernel/next.ts';
 import { OCCURRENCE_TABLE } from '../src/kernel/occurrence-table.ts';
+import { partOfPerson } from '../src/kernel/person-parts.ts';
 import { buildRegistry, type EngineParts } from '../src/kernel/registry.ts';
+import { newState, type ShardState } from '../src/kernel/state.ts';
 import { people } from '../src/state/people.ts';
-import { at, DAY, run, Script } from './harness.ts';
+import { at, DAY, per, run, Script } from './harness.ts';
 
 /** time.md §2 の表を、手で写した物。 */
 const RANKS: Record<number, string[]> = {
-  1: ['day.expire', 'gov.law_effective', 'task.deadline', 'gov.deadline'],
+  1: ['day.expire', 'gov.law_effective', 'task.deadline', 'gov.deadline', 'org.deadline'],
   2: ['shift.end', 'travel.end', 'construct.end', 'crop.harvest'],
   3: ['day.close', 'day.spoil', 'day.stats', 'day.quota', 'season.roll', 'labor.capacity', 'day.person', 'season.distribute'],
   4: ['relief.assess', 'plan.open', 'peddler.refill', 'season.close_works', 'season.default_works'],
@@ -33,8 +37,8 @@ describe('occurrence table', () => {
     const places = OCCURRENCE_TABLE.map((r) => r.rank * 1000 + r.group);
     expect(places).toEqual([...places].sort((a, b) => a - b));
     const shared = OCCURRENCE_TABLE.filter((r, i) => places.indexOf(places[i] as number) !== places.lastIndexOf(places[i] as number));
-    // engine.md §3: この 2 つは同じ組で、番号の順
-    expect(shared.map((r) => r.kind)).toEqual(['task.deadline', 'gov.deadline']);
+    // engine.md §3: この 3 つは同じ組で、番号の順
+    expect(shared.map((r) => r.kind)).toEqual(['task.deadline', 'gov.deadline', 'org.deadline']);
   });
 
   it('runs the markets in the order of time.md §2', () => {
@@ -79,7 +83,7 @@ describe('occurrence table', () => {
       'day.expire', 'gov.law_effective',
       'day.close', 'day.spoil', 'day.stats', 'day.quota', 'labor.capacity', 'day.person',
       'relief.assess', 'plan.open', 'peddler.refill',
-      'market.apply_changes', 'market.batch', 'market.batch', 'market.batch', 'market.batch', 'market.batch',
+      'market.apply_changes', 'market.batch', 'market.batch', 'market.batch',
       'person.meal',
     ]);
   });
@@ -90,8 +94,60 @@ it('puts a planned occurrence between the recurring ones of its minute', () => {
   expect(kinds.filter((k) => k.includes('.') && !k.startsWith('advance'))).toEqual(['person.meal', 'guard.check']);
 });
 
+describe('occurrences that depend on the state', () => {
+  /** その分に起きる物の id。登録簿も処理も通さず、表と状態だけを見る。 */
+  const idsAt = (minute: number, change: (s: ShardState) => void): string[] => {
+    const state = newState();
+    change(state);
+    state.progress.last = { minute: minute - 1, rank: 9, group: 99, no: 0 };
+    const derived = deriveKernel(state);
+    const ids: string[] = [];
+    for (;;) {
+      const occ = nextOccurrence(state, derived, OCCURRENCE_TABLE, minute);
+      if (occ === null) return ids;
+      ids.push(occ.id);
+      state.progress.last = occ.key;
+    }
+  };
+  const markets = (minute: number, change: (s: ShardState) => void): string[] =>
+    idsAt(minute, change).filter((id) => /buyback|release|emergency/.test(id));
+
+  it('holds the wheat buyback at 21:00 of the last day, when something was harvested that day', () => {
+    const harvest = (day: number) => (s: ShardState) => void (s.land.last_harvest_day = day);
+    expect(markets(at(29, 21), harvest(29))).toEqual([`bat_wheat_buyback_${at(29, 21)}`]);
+    expect(markets(at(29, 21), harvest(28))).toEqual([]);
+    expect(markets(at(29, 21), () => {})).toEqual([]);
+    expect(markets(at(28, 21), harvest(28))).toEqual([]);
+    expect(markets(at(29, 20), harvest(29))).toEqual([]);
+  });
+
+  it('sells wheat of the town only on its day and while some is left', () => {
+    const release = (day: number, left_kg: number) => (s: ShardState) => void (s.market.release = { day, left_kg });
+    expect(markets(at(3, 5), release(3, 1))).toEqual([`bat_wheat_release_${at(3, 5)}`]);
+    expect(markets(at(3, 5), release(3, 0))).toEqual([]);
+    expect(markets(at(4, 0), release(3, 1))).toEqual([]);
+  });
+
+  it('holds the emergency auction only in the minute the bread ran short', () => {
+    const short = (minute: number) => (s: ShardState) => void (s.market.bread_short_at = minute);
+    expect(markets(at(3, 5), short(at(3, 5)))).toEqual([`bat_bread_emergency_${at(3, 5)}`]);
+    expect(markets(at(3, 6), short(at(3, 5)))).toEqual([]);
+  });
+
+  it('cuts the daily work on people into parts of 256', () => {
+    const parts = (born: number): string[] =>
+      idsAt(at(1, 0), (s) => void (s.ids.per = born)).filter((id) => id.startsWith('day.person'));
+    expect(parts(0)).toEqual(['day.person:1440:0']);
+    expect(parts(256)).toEqual(['day.person:1440:0']);
+    expect(parts(257)).toEqual(['day.person:1440:0', 'day.person:1440:1']);
+    expect(parts(513)).toHaveLength(3);
+    // 最後に生まれた人の塊が、必ず回ってくる
+    for (const n of [1, 256, 257, 512, 513]) expect(partOfPerson(per(n)), String(n)).toBe(parts(n).length - 1);
+  });
+});
+
 describe('registry', () => {
-  const parts: EngineParts = { modules: [people], flows: [needs], genesis, genesisBody: GenesisBody, pending: PENDING };
+  const parts: EngineParts = { modules: [people], flows: [needs], genesis, genesisBody: GenesisBody, pending: PENDING, ownerless: OWNERLESS };
 
   it('handles or names every kind of the table', () => {
     const r = createRegistry();
@@ -106,6 +162,8 @@ describe('registry', () => {
     expect(() => buildRegistry({ ...parts, flows: [needs, needs] })).toThrow('registered twice');
     expect(() => buildRegistry({ ...parts, modules: [people, people] })).toThrow('two owners');
     expect(() => buildRegistry({ ...parts, modules: [{ ...people, refs: {} }] })).toThrow('no module answers');
+    expect(() => buildRegistry({ ...parts, ownerless: OWNERLESS.slice(1) })).toThrow('nobody owns slice social');
+    expect(() => buildRegistry({ ...parts, ownerless: [...OWNERLESS, 'people'] })).toThrow('still named ownerless');
   });
 });
 

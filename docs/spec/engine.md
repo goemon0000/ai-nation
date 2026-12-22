@@ -1,6 +1,6 @@
 # 仕様: エンジンの核（区画の状態・モジュール・出来事の表・コマンドの流れ）
 
-- 版: 0.2.1 草案（2026-12-22）。0.2.1: 区分 `social` と出来事 `day.person` を追加（人物の数字）。0.2: Codex の点検 12 件を反映（状態の持ち主と処理の流れを層で分ける、再開は鍵で選ぶ、便の受領確認、小さな板寄せの条件、契約の終わり、救済の枠の一元化、季節末の順番、計画の実績の持ち主）
+- 版: 0.2.2 草案（2026-12-22）。0.2.2: 総会の期限 `org.deadline` を足した。空の区分は `slices/` の `emptyX()`。持ち主のまだ無い区分は名前を挙げる。0.2.1: 区分 `social` と出来事 `day.person` を追加（人物の数字）。0.2: Codex の点検 12 件を反映（状態の持ち主と処理の流れを層で分ける、再開は鍵で選ぶ、便の受領確認、小さな板寄せの条件、契約の終わり、救済の枠の一元化、季節末の順番、計画の実績の持ち主）
 - 関係: ADR-0014（構成の決定。食い違ったら ADR が正）・ADR-0013（区画と便）・ADR-0005（抽選のキー）・spec/time.md（順位と定時の処理）・spec/economy-first-town.md・spec/organizations.md・spec/authority.md・spec/core-contracts.md
 - この文書の役目: `packages/engine` を複数の担当で同時に作れるように、共有する型・持ち主・順番を先に決める。規則の数字と式は書かない（各仕様と `packages/rules`）。
 
@@ -35,13 +35,12 @@
 
 ```ts
 /** Owns one slice of the state and every event type that changes it. */
-interface StateModule<S> {
-  name: string;
-  init(): S;
+interface StateModule<K extends ModuleSlice> {
+  slice: K;                      // its empty value is emptyX() in kernel/slices/
   /** Event type with version ('market.batch_cleared@1') -> pure mutation of the own slice. */
-  appliers: Record<string, (own: S, event: EventEnvelope, all: Readonly<ShardState>) => void>;
+  appliers: Record<string, (own: ShardState[K], event: EventEnvelope, all: Readonly<ShardState>) => void>;
   /** Rebuild indexes from state (after restore); appliers keep them current. */
-  derive(state: Readonly<ShardState>): unknown;
+  derive(state: Readonly<ShardState>): ModuleIndexes[K];  // null = no index
   /** Throws nothing; returns a list of broken invariants. */
   invariants(state: Readonly<ShardState>): string[];
 }
@@ -98,7 +97,7 @@ interface Ctx {
 |---:|---:|---|---|---|---|
 | 1 | 10 | `day.expire` | 定時（日） | `plans` | 前日の計画の今日の注文と行商人の注文の残りを取り消して予約を放す。期限の来た計画・注文を閉じる。期限の来た雇用契約は「終了待ち」にする（§3.2） |
 | 1 | 20 | `gov.law_effective` | 定時（日） | `gov` | その日が施行日の法・税率・地代の発効 |
-| 1 | 50 | `task.deadline`・`gov.deadline` | 予定 | `plans`・`gov` | 稼働時間で数える期限（`clock.advance` の開始で `to` の時刻に入る） |
+| 1 | 50 | `task.deadline`・`gov.deadline`・`org.deadline` | 予定 | `plans`・`gov`・`orgs` | 稼働時間で数える期限（`clock.advance` の開始で `to` の時刻に入る） |
 | 2 | 50 | `shift.end` | 予定 | `labor` | 働いた枠の確定・生産の産出・賃金と税 |
 | 2 | 51 | `travel.end` | 予定 | `people` | 到着 |
 | 2 | 52 | `construct.end` | 予定 | `production` | 建設の完了 |

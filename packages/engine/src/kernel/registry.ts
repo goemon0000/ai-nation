@@ -6,6 +6,7 @@ import { KERNEL_APPLIERS } from './kernel-events.ts';
 import type { CommandHandler, Ctx, Flow, StateModule } from './module.ts';
 import { OCCURRENCE_TABLE, type OccurrenceRow, type PlannedRow } from './occurrence-table.ts';
 import { KERNEL_OCCURRENCES } from './quota.ts';
+import { KERNEL_SLICES, newState, type ModuleSlice } from './state.ts';
 
 export interface EngineParts {
   readonly modules: readonly StateModule<any>[];
@@ -16,6 +17,8 @@ export interface EngineParts {
   readonly genesisBody: TSchema;
   /** Kinds of the table that nobody handles yet. Named, so that none is forgotten in silence. */
   readonly pending: readonly string[];
+  /** Slices without a module yet, named for the same reason. They stay empty. */
+  readonly ownerless: readonly ModuleSlice[];
 }
 
 export interface CompiledCommand {
@@ -65,6 +68,12 @@ export function buildRegistry(parts: EngineParts): Registry {
       if (!planned.has(kind)) throw new Error(`${m.slice} answers for ${kind}, which is not a planned kind`);
       put(refs, kind, has, 'planned kind');
     }
+  }
+
+  const free = new Set<string>(parts.ownerless);
+  for (const s of free) if (slices.has(s)) throw new Error(`slice ${s} has an owner, but is still named ownerless`);
+  for (const s of Object.keys(newState())) {
+    if (!(KERNEL_SLICES as readonly string[]).includes(s) && !slices.has(s) && !free.has(s)) throw new Error(`nobody owns slice ${s}`);
   }
 
   const occurrences = new Map<string, Flow['occurrences'][string]>(Object.entries(KERNEL_OCCURRENCES));

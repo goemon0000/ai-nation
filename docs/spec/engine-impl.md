@@ -1,69 +1,113 @@
-# engine の実装メモ（0.1・2026-12-22）
+# engine の実装メモ（0.2・2026-12-22）
 
-[engine.md](engine.md) を E1 で実装する時の細目。engine.md・[time.md](time.md)・[ADR-0014](../adr/0014-engine-structure.md) と食い違ったら、そちらが正しい。コードはまだ無く、書きながら直してよい。
+[engine.md](engine.md) を実装する時の細目と、E2 以降の担当が並んで書くための取り決め。engine.md・[time.md](time.md)・[ADR-0014](../adr/0014-engine-structure.md) と食い違ったら、そちらが正しい。
 
-## 1. 作る順
+E1 は済んだ（核・人物・食事・創設・試験の道具・全区分の型）。口（§2〜§7）と出来事の表は凍結。変える時はリーダーが全部の試験を回してから変える。
 
-1. `src/kernel/`（鍵・状態・emit・予定・出来事の表・コマンドの入口・processNext・genesis・復元の適用）
-2. `src/state/people.ts` と最小の流れ（genesis、食事、`day.close` の空腹の判定、people のコマンド）
-3. `test/harness.ts` と試験（time.md §10 の 1・2・3・13・14 など、今の範囲で書ける物）
-4. 層の向きの検査を `scripts/` に作り、`package.json` の `check` に足す（`check-determinism.mjs` と同じ作り。0 ファイルなら exit 2）
-5. 残りの区分の状態の型と補助関数の名前を先に置く（E2 の担当が並んで書けるように）
+## 1. 新しい区分を書く手順
+
+1. `src/kernel/slices/<区分>.ts` の型を読む。型は置いてある。足りない項目は足してよいが、ほかの区分の型は変えない。
+2. `src/state/<区分>.ts` に状態のモジュール（適用・索引・`refs`・不変条件）と補助関数（§9）。見本は `people.ts`。
+3. `src/flows/<名前>.ts` に出来事とコマンドの処理。見本は `needs.ts`。
+4. `src/index.ts` で登録し、`OWNERLESS` と `PENDING` から自分の分を消す。消し忘れも消し過ぎも、起動の時に例外になる。
+5. 試験は `test/<名前>.test.ts`。`npm run check` と `npm run check:mutants` の両方を通す。壊し方を自分の規則の分だけ `scripts/check-mutants.mjs` に足す。
+
+`index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。
 
 ## 2. 状態と索引
 
-- 区分の型は `src/kernel/slices/<区分>.ts` に 1 区分 1 ファイル。`ShardState` は kernel が束ねる。
-- `Derived` = 台帳の索引・予定の索引（鍵順の配列、二分探索で挿入）・区分ごとの索引。
-- モジュールに任意の口を 2 つ足す: `index`（型ごとに索引を進める）、`refs`（予定の種類ごとに、指す先が在るかを答える）。
-- harness は、進めた索引と `derive(state)` で作り直した索引を `isDeepStrictEqual` で比べる。
+- お金は**状態では bigint、イベントの `data` では十進の文字列**。保存と復元は core の `encodeState`・`decodeState` が行う。適用関数で `BigInt(…)` に変える。
+- 索引を持つ区分は `people`・`market`・`labor`。ほかは `null`（`derive: () => null`）。足す時は `derived.ts` の `Indexes` に 1 行と、空の値。
+- `index`（型ごとに索引を進める）と `refs`（予定の種類ごとに、指す先が在るかを答える）は任意。予定の種類を使う区分は `refs` が要る。1 つの種類に答える区分は 1 つだけ。
+- harness は、進めた索引と `derive(state)` で作り直した索引を毎取引比べる。
 
 ## 3. emit
 
-- `data` を 1 回歩き、写しを作り、検査し、深く凍結する。undefined・bigint・安全整数でない数は拒否する。
-- 適用側が状態へ取り込む時は写しを作る（凍結した物を状態に置くと、後の変更が例外になる）。
+- `data` を 1 回歩き、写しを作り、検査し、深く凍結する。undefined・bigint・安全整数でない数・`$` で始まる鍵は拒否する。
+- 適用側が状態へ取り込む時は写し（`thaw`）を作る。
 - `cause` の既定値は ctx が決める: 出来事は `schedule`（id = `種類:分[:番号]`）、板寄せは `batchId`、コマンドは `action_id`。
+- 適用の順は `alloc` → `sched` → `ledger` → 持ち主の適用 → 索引。`sched` の中は `done`・`cancel`・`due`（稼働時間の期限を予定へ移す）・`add`・`wait`。
+- `sched.add` に番号と順位は書かない。`emit` が埋めてからイベントに残す。
 
 ## 4. 出来事の表
 
-- 周期は全部 `every` と `offset` で書ける。季節の最初の日 = 43200/0、最終日 22:00 = 43200/(29×1440+1320)。
-- 行に任意の `open(state)`（状態で決まる条件）と `parts(state)`（塊の数）。
+- 周期は全部 `every` と `offset`。行に任意の `open(state, minute)`（状態で決まる条件）と `parts(state)`（塊の数）。
 - 次の出来事: 条件を見ずに最小の鍵を選び、その番で条件が偽なら鍵を進めて繰り返す。
-- `day.person` の塊は並びの位置でなく **ID の数え ÷ 256** で決める（途中の増減で人を飛ばさない）。
-- 処理がまだ無い種類は黙って飛ばさず `pending` に書く。試験で「処理あり ∪ pending = 表の全種類、重なりなし」を見る。
+- 条件が見る状態: `land.last_harvest_day`（買い戻し）、`market.release`（放出）、`market.bread_short_at`（緊急の売り。**直前の `bread` の板寄せが、町内の売りが残らず輸入の枠もある時に、その分を書く**）。
+- `day.person` の塊は並びの位置でなく **ID の連番 ÷ 256**（途中の増減で人を飛ばさない）。ほかの区画から移ってきた人の塊は未定。
+- まだ処理の無い種類は `PENDING`。起きるが、イベントは出ない。`travel.*` は町の中の場所の一覧が決まるまでここに置く。
 
 ## 5. 時計と稼働時間の期限
 
-- advance・paused・resumed は、real_time の差から稼働時間を足す同じ関数を使う。
-- 稼働時間の期限は kernel が持つ。`scheduleUptime(ctx, {due_ms, kind, ref})` で待ちに入れ、advance の開始の取引の `clock.deadlines_due@1` が同じ番号のまま予定へ移す。時刻は `(to, 1, 50, 番号) > last` なら `to`、でなければ `to+1`。
+- 進行の位置は `seq` も持つ。`real_time` はミリ秒の整数で、戻った時は前の値のまま進めない。
+- advance・paused・resumed は、`real_time` の差から稼働時間を足す同じ関数を使う。
+- 稼働時間の期限は `sched.wait` で待ちに入れ、advance の開始の取引の `clock.deadlines_due@1` が同じ番号のまま予定へ移す。時刻は `(to, 1, 50, 番号) > last` なら `to`、でなければ `to+1`。
+- `clock.advanced@1` は終わりの取引で出す。出来事が 1 つも無い advance は 1 取引で済ませ、同じ `to` の advance では出さない。
 
 ## 6. processNext
 
 - `processNext(runtime, input)` → `{tx, more}`。受ける入力は今の続きか次の番号だけ。genesis より前の入力も例外。
-- イベントの `seq` と `input_no` は store が連続を検査する（ずれは `out_of_sequence`）。engine も続きの番号を持つ。
 - 例外の後は runtime を壊れた印にして、以後は使えない（復元し直す）。
 - 不変条件の検査は `checks: 'always' | 'daily' | 'off'`。`daily` は 0:00 の `peddler.refill` の後。
 
 ## 7. コマンド
 
-- 処理 = `{payload, budget: 'action'|'speech', cost?, afterLimit?, check(ctx, cmd), run(ctx, checked, cmd)}`。`check` の ctx には `emit` が無い。
+- 処理 = `{payload, budget: 'action'|'speech', cost?, afterLimit?, check(ctx, cmd), run(ctx, checked, cmd)}`。`check` の間の `emit` は例外。
 - `payload` の検査は kernel（`SCHEMA_INVALID`）、処理が無ければ `UNKNOWN_TYPE`。どちらも 1 回と数える。
-- `afterLimit` は使い切った後も 1 件 1 回だけ受ける物の鍵を返す。使った鍵は quota に記録し、`day.quota` で空にする。
+- `afterLimit` は使い切った後も 1 件 1 回だけ受ける物の鍵を返す。使った鍵は quota に記録し、`day.quota` で空にする。**断った時は鍵を使わない**（直してもう一度出せる）。
 - 結果の `events` には、その人に見えるイベントの番号だけを入れる。
+- コマンドの中の抽選の段階は `command:<input_no>`。入力の番号は再生でも同じなので、同じ結果になる。
 
 ## 8. people の食事
 
 - 食事の予定は常に 1 人 1 つ。自動の食事は、食べたか食べられなかったかを出し、自分の `done` と翌日の予定を足す。
 - 手で食べた時、今日の予定が残っていれば取り消して翌日を足す。
-- `person.set_meal_time` は今日の分を変えない。出ている予定が翌日以降なら差し替える。
-- パンは古いロットから `ext:consume` へ。
+- `person.set_meal_time` は今日の分を変えない。食事の時刻は本人にだけ見せる。
 - `day.close` は「前の日に食べたか」で空腹を進め、変わった人だけを 1 つのイベントに載せる（admin）。時刻 0 では何もしない。
+- 救済（E2）で足す物: 取り置きから食べる、食べる物が無い時の再判定。腐敗が入ると、パンを何日分も持たせた今の試験の期待は変わる。
 
-## 9. 走査の検査
+## 9. 補助関数の名前
 
-- `src/flows` に `.emit(` が無い。
-- `src/state/X.ts` が出す型の文字列は、自分の `appliers` にある。
-- import の向きが engine.md §2.1 の層に従う。
+持ち主の `src/state/<区分>.ts` が公開し、流れが呼ぶ。1 つが 1 つのイベントを出す。引数は書く時に決めてよいが、**名前と役目は変えない**（別の担当が先に当てにする）。型の文字列を持ち主の外で `emit` しない。
 
-## 10. 古いロットの片付け（日替わり）
+| 持ち主 | 補助関数 | 呼ぶ流れ |
+|---|---|---|
+| `people` | `createPerson`・`createBinding`・`setMealTime`・`ate`・`missedMeal`・`changeHunger`（済） | genesis・needs |
+| `social` | `updateSocial`（関係と約束を、変わった人の分まとめて） | persons |
+| `land` | `rollWeather`・`leaseParcel`・`sow`・`tend`・`harvest` | farming・labor |
+| `market` | `placeOrder`・`requestChange`・`applyChanges`・`clearBatch`・`closeOrders`・`shrinkOrders`・`closeDay`・`refillPeddler`・`setRelease` | market・plans・spoilage・needs |
+| `labor` | `openJob`・`closeJob`・`setApplications`・`hire`・`planShift`・`cutShift`・`dropShift`・`startShift`・`endShift`・`payWage`・`giveNotice`・`endContract`・`setCapacity` | labor・plans |
+| `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:consume` へ。状態は変えない） | labor・spoilage |
+| `plans` | `setPlan`・`openDay`・`endPlan`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`dropTasks` | plans・market・labor |
+| `relief` | `openReliefDay`・`grantRation`・`useRation`・`returnRations`・`closeReliefDay`・`recordTransfer`・`dropTransfers` | needs・market・orgs |
+| `orgs` | `foundOrg`・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
+| `gov` | `foundTown`・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen` | gov・genesis |
+| `mail` | `sendMail`・`acceptMail`・`rejectMail`・`settleMail`・`returnMail` | mail |
+
+- `recordActual(ctx, origin, qty, amt)`: `origin` が null なら何もしない。約定と産出を確定する流れが、同じ取引で呼ぶ。
+- `grantRation(ctx, person, source)`: 1 人 1 日 1 個と緊急輸入の枠を見る、ただ 1 つの場所。断る時は false。
+- 総会の議題も町の議案も ID は `bill_…`。
+
+## 10. 不変条件
+
+持ち主の `invariants` が文で返す。例外を投げない。engine.md §7 の表に加えて:
+
+| 持ち主 | 見る物 |
+|---|---|
+| 全部 | 鍵と中の `id` が同じ。指す口座・予約・予定が在る。予約の持ち主が合う |
+| `market` | `hands` は開いている市場だけ。置き換えの予定は在る注文を指す |
+| `labor` | 応募は 1 人 3 件まで。`wages7` は 7 日分まで。勤務の契約が在る |
+| `production` | 進行中の生産の勤務が在り、設備の今日の量が 1 日の上限以下 |
+| `plans` | 閉じたタスクに予定が残らない。手順の名前が `isStepName` に合う |
+| `relief` | `imported` = 緊急輸入で受けた人の数。`transfers` は 90 日分まで |
+| `orgs` | 持分は 1 以上の整数。総会の票は名簿の人だけ、除かれた人は入れない |
+| `gov` | 評議員は重ならない。票は評議員だけ。予算のある施策の予約が在る |
+
+## 11. 走査の検査
+
+- `npm run check:layers`: import の向きが engine.md §2.1 の層に従う。`src/flows` に `.emit(` が無い。`src/state/X.ts` が出す型は自分の `appliers` にある。
+- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（約 30 秒。`check` には入っていない）。核か harness を変えた時と、区分を足した時に流す。
+
+## 12. 古いロットの片付け（日替わり・E2）
 
 `ledgerView.lots(EXT.produce, 財)` のロットのうち `holders(asset) === 0` の物へ `{op: 'retire', asset}` を出す（台帳の細目は ADR-0014）。
