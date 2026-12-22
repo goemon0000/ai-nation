@@ -1,3 +1,4 @@
+import './no-substitute.ts';
 import { tiebreakKey, type EventEnvelope } from '@ai-nation/core';
 import { EXT, NAT, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';

@@ -1,4 +1,5 @@
 // だれが事業体の名で動けるか、経営者が 1 人で決められない事（organizations.md §4・§6、economy.md §7）。
+import './no-substitute.ts';
 import { decodeState, encodeState } from '@ai-nation/core';
 import { NAT } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
@@ -7,6 +8,7 @@ import { brokenInvariants, engineParts } from '../src/index.ts';
 import { visibleTo } from '../src/kernel/commands.ts';
 import { accept, defineCommand, type Flow } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
+import { enactLaw } from '../src/state/gov.ts';
 import { orgs } from '../src/state/orgs.ts';
 import { at, crashEverywhere, options, per, replayOnly, run, Script, townBody, type Run } from './harness.ts';
 
@@ -33,6 +35,12 @@ const tester: Flow = {
       budget: 'action',
       check: () => accept(null),
       run: (ctx, _, cmd) => void ctx.emit({ type: 'test.seat@1', visibility: 'admin', data: cmd.payload }),
+    }),
+    /** 1 日目から効く最低賃金。 */
+    'test.minimum': defineCommand(Type.Object({ wage: Type.Integer() }), {
+      budget: 'action',
+      check: () => accept(null),
+      run: (ctx, _, cmd) => void enactLaw(ctx, 'bill_990001', { topic: 'minimum_hourly_wage', value: BigInt(cmd.payload.wage) }, 1),
     }),
   },
 };
@@ -228,6 +236,13 @@ describe('高い賃金の求人', () => {
     expect(offers({ approvals: [[null, 200, 0]] }, 200, 201)).toEqual(['ok', HIGH]);
     expect(offers({ approvals: [[5, 200, 0], [null, 180, 0]] }, 200, 201)).toEqual(['ok', HIGH]);
     expect(offers({ cap: 300 }, 300, 301)).toEqual(['ok', HIGH]);
+  });
+
+  it('法の最低賃金ちょうどなら、いくら高くても承認は要らない。経営者と近い人には要る', () => {
+    const paid = (minimum: number, wage: number, seat: Seat = {}) => new Town(seat).command(30, 'test.minimum', { wage: minimum }).advance(at(1, 0)).offer(wage, { start_day: 1 });
+    expect([200, 201].map((wage) => ask(paid(200, wage)))).toEqual([['ok', 'ok'], ['ok', HIGH]]);
+    expect(ask(paid(120, 151))).toEqual(['ok', HIGH]);
+    expect(ask(paid(200, 200, { transfers: [[MANAGER, 5, 0]] }).apply(5, 6))).toEqual(['ok', 'ok', HIGH, 'ok']);
   });
 
   it('経営者だけへの承認では、求人を出せない。だれも雇えないため', () => {

@@ -1,4 +1,5 @@
 // 救済の状態（経済 §4.1、engine.md §3.2）。配る流れはまだ無いので、補助関数を試験用の命令で呼ぶ。
+import './no-substitute.ts';
 import { decodeState, encodeState, stateHash, type EventEnvelope } from '@ai-nation/core';
 import { EXT, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';

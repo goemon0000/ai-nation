@@ -26,6 +26,7 @@ import { managerSeen } from '../state/orgs.ts';
 import { mayWork, medianOf } from './shared/authority.ts';
 import { checkTerms, DayMinute, MAX_OPENINGS, nextBatch, Wish, wishOf, WorkName } from './shared/jobs.ts';
 import { contractOf, endWork, follow, shiftOf, shiftsOf, skipShift } from './shared/labor.ts';
+import { appliesByDefault, usualApplications } from './shared/living.ts';
 import { beginWork, finishShift } from './shared/work.ts';
 
 /** Limits of one offer, like MAX_OPENINGS. */
@@ -111,9 +112,9 @@ function applicantOf(ctx: ReadCtx, person_id: string, day: number, median: () =>
   const relief = ctx.state.relief.today;
   return {
     person_id,
-    applications: (applications[person_id] ?? []).map((a) =>
-      offers.filter((o) => ('job_id' in a ? o.id === a.job_id : fits(a.wish, o))).map((o) => o.id),
-    ),
+    applications: appliesByDefault(ctx, person_id)
+      ? usualApplications(ctx, offers)
+      : (applications[person_id] ?? []).map((a) => offers.filter((o) => ('job_id' in a ? o.id === a.job_id : fits(a.wish, o))).map((o) => o.id)),
     previous_employer: previous_employer[person_id] ?? null,
     capacity_slots: capacity[person_id] ?? ctx.rules.economy.labor.slots_per_day,
     commitments: commitmentsOf(ctx, person_id, day, shifts),
@@ -139,7 +140,7 @@ function match(ctx: Ctx): void {
   closeOldJobs(ctx);
   const own = ctx.state.labor;
   const jobs = Object.keys(own.jobs).sort(compareId).map((id) => (own.jobs[id] as { job: Job }).job);
-  const persons = Object.keys(own.applications).sort(compareId);
+  const persons = ctx.derived.people.ids.filter((id) => own.applications[id] || appliesByDefault(ctx, id));
   if (jobs.length === 0 || persons.length === 0) return;
   const day = today(ctx);
   const window = `labor.batch:${ctx.now}`;
@@ -165,7 +166,7 @@ function match(ctx: Ctx): void {
     const { job } = own.jobs[job_id] as { job: Job };
     return job.filled >= job.openings || startOf(job) < next;
   };
-  for (const { person_id, reasons } of unmatched) tellUnmatched(ctx, person_id, reasons.filter(last));
+  for (const { person_id, reasons } of unmatched) if (!appliesByDefault(ctx, person_id)) tellUnmatched(ctx, person_id, reasons.filter(last));
   for (const { job_id } of jobs) {
     const { job } = ctx.state.labor.jobs[job_id] as { job: Job };
     if (job.filled >= job.openings) closeJob(ctx, job_id, 'filled');

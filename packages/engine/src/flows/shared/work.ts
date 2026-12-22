@@ -14,6 +14,7 @@ import { advanceConstruction, bakingWheat, finishRun, roomOf, slotsWanted, start
 import { recordActual } from '../../state/plans.ts';
 import { contractOf, settleShift } from './labor.ts';
 import { leftToMake, originOf, planStep, trade } from './plans.ts';
+import { proxyLeftToMake, proxySellNew } from './proxy.ts';
 import { sellMade } from './town.ts';
 
 /** Skill and strength of everybody until the ones of the persons count (E5): 100%. */
@@ -41,7 +42,7 @@ function pickFacility(ctx: ReadCtx, owner: string, kind: Facility['kind'], day: 
  * make more than the plan of the employer has left for the day.
  */
 export function beginWork(ctx: Ctx, s: Shift): void {
-  const { employer, work } = contractOf(ctx, s.contract_id);
+  const { employer, work, by } = contractOf(ctx, s.contract_id);
   if (work !== 'bake' && work !== 'quarry') return;
   const recipe = work === 'bake' ? 'bake_bread' : 'quarry';
   // Others may leave part of a unit by the time this shift ends: enough for the most that can come out.
@@ -53,7 +54,8 @@ export function beginWork(ctx: Ctx, s: Shift): void {
     const { wheat_kg } = ctx.rules.economy.production.bake;
     qty = Math.min(qty, idiv(amtToQty(bakingWheat(ctx, employer)), wheat_kg));
   }
-  const planned = leftToMake(ctx, employer, recipe, s.day);
+  const inProxy = by === 'substitute' || ctx.state.plans.seats[employer]?.substitute;
+  const planned = leftToMake(ctx, employer, recipe, s.day) ?? (inProxy ? proxyLeftToMake(ctx, employer, recipe, s.day) : null);
   if (planned !== null) qty = Math.min(qty, planned);
   if (qty > 0) startRun(ctx, s, facility.id, qty, originOf(ctx, employer, 'produce', `produce:${recipe}`, s.day, s.origin));
 }
@@ -107,9 +109,12 @@ function finishWork(ctx: Ctx, s: Shift, c: Contract, worked: number): void {
     const { units, acc } = produce(ctx, run.recipe, carried, worked, run.qty);
     finishRun(ctx, s.id, units, acc);
     recordActual(ctx, run.origin, units, 0n);
-    const good = run.recipe === 'quarry' ? 'material' : 'bread';
-    if (units > 0) trade(ctx, c.employer, good);
-    if (units > 0) sellMade(ctx, good);
+    if (units > 0) {
+      const good = run.recipe === 'quarry' ? 'material' : 'bread';
+      trade(ctx, c.employer, good);
+      proxySellNew(ctx, c.employer, good);
+      sellMade(ctx, good);
+    }
   }
   if (worked === 0) return;
   if (c.work === 'farm') recordActual(ctx, originOf(ctx, c.employer, 'tend', 'tend', s.day, s.origin), farm(ctx, c.employer, s.day, worked), 0n);

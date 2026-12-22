@@ -1,4 +1,5 @@
 // 救済と、パンと小麦の特別な市場（経済 §4.1）。町・パン屋・行商人のいる小さい世界で、日の流れを通して見る。
+import './no-substitute.ts';
 import { batchId, compareId, decodeState, encodeState, tiebreakKey } from '@ai-nation/core';
 import { EXT, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';

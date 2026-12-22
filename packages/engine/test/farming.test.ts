@@ -1,4 +1,5 @@
 // 天候・作付け・世話・収穫（経済 §5・§12、time.md §8）。種まきと世話は、勤務の代わりに試験用の命令で呼ぶ。
+import './no-substitute.ts';
 import { decodeState, encodeState, stateHash, type EventEnvelope } from '@ai-nation/core';
 import { EXT, type LedgerOp } from '@ai-nation/ledger';
 import { harvestYield, type YearWeather } from '@ai-nation/rules';

@@ -1,4 +1,5 @@
 // 事業体の持ち主と経営者が決める事（organizations.md §2〜§8・§10〜§12）。
+import './no-substitute.ts';
 import { decodeState, encodeState, type EventEnvelope } from '@ai-nation/core';
 import { NAT } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';

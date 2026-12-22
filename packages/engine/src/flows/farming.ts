@@ -5,6 +5,7 @@ import { qtyToAmt } from '@ai-nation/ledger';
 import { drawYearWeather, forecast, harvestYield, storeWithinCapacity, type YearWeather } from '@ai-nation/rules';
 import type { Flow } from '../kernel/module.ts';
 import { announceForecast, harvest, rollWeather } from '../state/land.ts';
+import { proxySellNew } from './shared/proxy.ts';
 import { harvestStores } from './shared/stores.ts';
 
 /** Null in winter: nothing grows. */
@@ -37,6 +38,7 @@ export const farming: Flow = {
       const seed = ctx.rules.economy.production.farm.seed_kg_per_parcel;
       const seed_kg = free + qtyToAmt(stored) >= qtyToAmt(seed) ? seed : 0;
       harvest(ctx, id, { coef_bp, tended_slots, kg, lost_kg: lost, seed_kg }, occ.key.no);
+      proxySellNew(ctx, parcel.holder, 'wheat');
     },
   },
   commands: {},

@@ -1,4 +1,5 @@
 // 町の議案・投票・法・施策・地代・売上税（authority.md §4.1〜§4.3、economy §10・§11、time.md §9）。
+import './no-substitute.ts';
 import { decodeState, encodeState } from '@ai-nation/core';
 import { EXT, NAT, qtyToAmt, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';

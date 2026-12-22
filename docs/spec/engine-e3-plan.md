@@ -70,7 +70,7 @@ E3 = `plans`（継続計画・代行・歯止め・判断タスク）、`orgs`�
 
 | 担当 | 書くファイル | 中身 | 主に読む所 |
 |---|---|---|---|
-| S 暮らしと事業の代行 | `src/flows/substitute.ts`・`test/substitute.test.ts` | 個人の既定の暮らし（パンの買い、応募 3 つ）、事業体 3 種の代行計画、代行の求人の形、産出の時の売り注文、`fallback` での引き継ぎ | time.md §5.3、organizations.md §4 |
+| S 暮らしと事業の代行 | **済み**。`src/flows/shared/living.ts`・`src/flows/shared/proxy.ts`・`test/substitute.test.ts` | 個人の既定の暮らし（パンの買い、応募 3 つ）、事業体 3 種の代行計画、代行の求人の形、産出の時の売り注文、`fallback` での引き継ぎ | time.md §5.3、organizations.md §4 |
 | T 町の代行 | `src/flows/shared/town.ts`・`test/town.test.ts` | 町の備え（救済用のパンの買い、放出の量、買い戻しの条件）、既定の公共事業の求人、町の暫定事業、救済の不足の議題。**議会が決めた施策の毎日の執行**: 食料補助の支払い、備蓄の買い入れ（G は予算の予約と終了だけを作った。`reserve_purchase` は ledger の `PARENT_PURPOSES` にも足す） | economy §4.1・§10、organizations.md §10 |
 | リーダー | `test/time-spec.test.ts`・`test/season.test.ts` | time.md §10 の 14 件を番号つきで。全員が何もしない町を 1 季節回す | engine.md §7 |
 

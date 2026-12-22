@@ -1,4 +1,5 @@
 // 区画をまたぐ便（engine.md §5）。便を足す口は runtime にまだ無いので、試験だけのコマンドで通す。
+import './no-substitute.ts';
 import { canonicalJson, encodeState, stateHash, type CommandEnvelope, type EventEnvelope } from '@ai-nation/core';
 import { EXT, NAT, TRANSIT, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';

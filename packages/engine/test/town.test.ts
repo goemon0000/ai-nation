@@ -1,4 +1,5 @@
 // 町の代行（経済 §4.1 の町の備え・§10 の施策、organizations.md §10 の暫定事業）。席にだれもいない町が、毎日ひとりでにする事。
+import './no-substitute.ts';
 import { EXT, qtyToAmt, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';

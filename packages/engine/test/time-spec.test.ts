@@ -220,7 +220,11 @@ describe('でたらめな手が何日も続く', () => {
     // 求人は 3 日、注文は 7 日より先まで続かない
     s.go(at(12, 1));
     const { state } = s.rt;
-    expect([state.ledger.holds, state.market.orders, state.market.changes, state.labor.contracts, state.labor.shifts, state.labor.jobs]).toEqual([{}, {}, {}, {}, {}, {}]);
+    expect([state.market.changes, state.labor.contracts, state.labor.shifts, state.labor.jobs]).toEqual([{}, {}, {}, {}]);
+    // 残るのは、計画の無い人が今日出したパンの買いと、その予約だけ
+    const orders = Object.values(state.market.orders);
+    expect(orders.filter((o) => o.by !== 'substitute' || o.origin?.step !== 'buy:bread' || o.expires_at !== at(13, 0))).toEqual([]);
+    expect(Object.keys(state.ledger.holds)).toHaveLength(orders.length);
     expect(brokenInvariants(s.rt)).toEqual([]);
     // パン: 持っていた物 = 食べた + 腐った + 残り
     const had = crowd.reduce((n, p) => n + BigInt(p.goods?.bread ?? 0), 0n);

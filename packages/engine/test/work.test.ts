@@ -1,4 +1,5 @@
 // 勤務の先: 産出・種まき・世話・建設（経済 §5〜§6、time.md §5.1・§8・§9、human-model.md §4）。規則どおりの町で見る。
+import './no-substitute.ts';
 import { EXT, NAT, qtyToAmt } from '@ai-nation/ledger';
 import { harvestYield } from '@ai-nation/rules';
 import { Type } from '@sinclair/typebox';

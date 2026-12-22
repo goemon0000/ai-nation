@@ -28,6 +28,7 @@ import {
 } from '../state/plans.ts';
 import { actFor, type Acting } from './shared/authority.ts';
 import { checkTerms, DayMinute, MAX_OPENINGS, nextBatch, Wish, wishOf, WorkName } from './shared/jobs.ts';
+import { fillIn, openWithoutPlan, sameList, wishesOf } from './shared/living.ts';
 import { ask, askedAbout, hearLaws, isStopped, openOrders, resolveTasks, seatedOwners, stockOf, todayOf, trade, trip } from './shared/plans.ts';
 import { townDay } from './shared/town.ts';
 
@@ -219,9 +220,10 @@ function carryOut(ctx: Ctx, owner: string): void {
   if (!seat?.current) return;
   const paused = openOrders(ctx, owner).filter((o) => o.by === 'plan' && o.origin && isStopped(ctx, owner, o.origin.step));
   closeOrders(ctx, paused.map((o) => o.id), 'guard');
-  trade(ctx, owner);
   if (seat.substitute) withdrawOffers(ctx, owner);
-  else offerJobs(ctx, owner, seat.current.steps);
+  fillIn(ctx, owner);
+  trade(ctx, owner);
+  if (!seat.substitute) offerJobs(ctx, owner, seat.current.steps);
 }
 
 // ---- The day of a plan ----
@@ -267,13 +269,6 @@ function closeDays(ctx: Ctx, today: number): void {
   }
   openDay(ctx, today, steps);
 }
-
-const wishesOf = (plan: Readonly<Plan> | null): Application[] => plan?.steps.flatMap((s) => (s.do === 'apply_job' ? [{ wish: s.wish }] : [])) ?? [];
-const sameList = (a: readonly Application[], b: readonly Application[]): boolean => {
-  const text = (list: readonly Application[]): string =>
-    list.map((x) => ('job_id' in x ? x.job_id : [x.wish.work, x.wish.employer, x.wish.min_hourly_wage, x.wish.start_between].join())).join(';');
-  return text(a) === text(b);
-};
 
 /** One owner at 00:00: the old plan makes room, the new one begins, and the day is carried out. */
 function openPlan(ctx: Ctx, owner: string, today: number): void {
@@ -428,8 +423,8 @@ export const plans: Flow = {
       const today = todayOf(ctx);
       closeDays(ctx, today);
       dropTasks(ctx, today);
-      // Owners without a plan: the substitute plan fills this place (E3, wave 2).
       for (const owner of seatedOwners(ctx)) openPlan(ctx, owner, today);
+      openWithoutPlan(ctx);
       townDay(ctx);
     },
     'guard.check': (ctx) => {

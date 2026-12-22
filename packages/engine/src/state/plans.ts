@@ -271,7 +271,8 @@ const sameTask = (a: NewTask, b: NewTask): boolean =>
  * was closed. One that went away by itself is open again. `without_answer`: what goes on until then.
  */
 export function openTask(ctx: Ctx, task: NewTask, without_answer: string): void {
-  const { now, uptime_ms } = ctx.state.progress;
+  const { uptime_ms } = ctx.state.progress;
+  const now = ctx.now;
   const day = toGameTime(now).day;
   const visibility = `self:${task.person}`;
   const wait = (ref: string) => ({

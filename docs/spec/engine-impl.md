@@ -86,7 +86,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `plans` | `setPlan`・`cancelPlan`・`startPlan`・`openDay`・`endPlan`・`noticeExpiry`・`skipStep`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`expireTask`・`dropTasks` | plans・market・labor |
 | `relief` | `openReliefDay`・`grantRation`・`recordShortfall`・`useRation`・`returnRations`・`repayAdvance`（立替を分配の支払い元から町へ返す）・`closeReliefDay`・`recordTransfer`・`dropTransfers`・`recordUnfilled`・`recordBreadSold`・`reliefCount` | needs・market・orgs |
 | `orgs` | `foundOrg`・`endowOrg`（初期の資金・財・持分。創設だけ。公開しないので `foundOrg` と別のイベント。同じ取引で続けて呼ぶ）・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen`・`dissolveOrg`・`sellStock`（済）。流れが共に使う手順は `flows/shared/orgs.ts`: `openElection`・`payOwners`・`unitPrice`・`orgsDay`（`day.stats` で `closeDay` の後に呼ぶ） | orgs・genesis・market |
-| `gov` | `foundTown`（済）・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen`・`askSpeaker`（同数の時に議長の期限を置く）・`collectRent`（1 人分の地代。足りなければ有るだけ） | gov・genesis |
+| `gov` | `foundTown`（済）・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen`・`askSpeaker`（同数の時に議長の期限を置く）・`collectRent`（1 人分の地代。足りなければ有るだけ）・`paySubsidy`（食料補助の 1 人分）・`noteShortfall`（救済の不足を議題として知らせる） | gov・genesis |
 | `mail` | `sendMail`・`acceptMail`・`rejectMail`・`settleMail`・`returnMail` | mail |
 
 - `recordActual(ctx, origin, qty, amt)`: `origin` が null なら何もしない。約定と産出を確定する流れが、同じ取引で呼ぶ。
@@ -100,6 +100,8 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - 町が使える額は `townFunds(ctx, town, freed?)`（`flows/shared/relief.ts`）。`freed` は同じ取引でこれから放す予約の額。議会が決めた放出は `votedRelease` が合計し、`decideRelease` が使う。
 - 売上税は `clearBatch` が約定と同じイベントで動かす。`market.settled` の `tax` は売り手ごと、`market.filled` の `tax` は本人の分。無い時は書かない。
 - **町の代行**は `flows/shared/town.ts` の `townDay`。`plan.open` から毎日 1 度呼び、救済用のパンの買い、救済の不足の議題、施策の執行、暫定事業をこの順に行う。出来た物は `finishRun` の後に `sellMade` が売りに出す。
+- **暮らしと事業の代行**は `flows/shared/living.ts`（個人）と `flows/shared/proxy.ts`（事業体）。計画のある主体は `carryOut` の中、無い主体は `plan.open` の最後に動く。計画の有無は仕事の種類ごとに見る。何度呼んでも、もうある分は重ねない。代行の求人は `offerShifts` で出し、その前に `mayOffer` を見る。`origin.step` は計画と同じ名前にする。
+- **代行と関係の無い試験**は、先頭で `./no-substitute.ts` を import する（個人と事業体の代行が無い町になる。町の代行は残る）。
 - `placeOrder` の `parent` は、代金を払う予算の予約。口座の空きでなく、その予約の残りを見る。
 - 公共事業の求人は、その日の 1 日分から、同じ予算の求人と勤務を引いた枠だけ出す。まだ予約の無い賃金は予算の残りからも引く。
 - 救済用のパンの買いは、今日の緊急輸入に要る額を残してから出す。予約した額は救済の積立の一部と数える（`townFunds`）。

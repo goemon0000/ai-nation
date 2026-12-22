@@ -50,6 +50,13 @@ export function usualWage(ctx: ReadCtx): bigint {
   return median > minimum ? median : minimum;
 }
 
+/**
+ * More than a manager may offer alone. The lowest wage of the law never is: else a law could stop all work
+ * at a business until its owners have met.
+ */
+const highWage = (ctx: ReadCtx, wage: bigint, median: () => bigint): boolean =>
+  wage > (ctx.state.gov.values?.minimum_hourly_wage ?? 0n) && wageNeedsApproval(wage, median(), false);
+
 /** The change of day drops the approvals that are over. */
 const allowed = (org: Readonly<Org>, wage: bigint, who: (person: string | null) => boolean): boolean =>
   org.approvals.some((a) => a.hourly_wage >= wage && who(a.person));
@@ -59,7 +66,7 @@ const allowed = (org: Readonly<Org>, wage: bigint, who: (person: string | null) 
  * for the manager by name does not count: only the limit on his pay lets a manager work here.
  */
 export function mayOffer(ctx: ReadCtx, org: Readonly<Org>, wage: bigint, median: () => bigint): Checked<null> {
-  if (!wageNeedsApproval(wage, median(), false)) return accept(null);
+  if (!highWage(ctx, wage, median)) return accept(null);
   if ((org.manager_pay_cap ?? 0n) >= wage || allowed(org, wage, (name) => name === null || name !== org.manager)) return accept(null);
   return refuse('RULE_VIOLATION', 'a wage this high needs a yes of the owners', { rule: 'org.self_dealing' });
 }
@@ -67,7 +74,7 @@ export function mayOffer(ctx: ReadCtx, org: Readonly<Org>, wage: bigint, median:
 /**
  * Nobody hires itself. Who manages a business works there only within the limit that a meeting set, or
  * else within the median wage. People close to the manager need a yes by name above the median, everybody
- * else a yes above 150% of it.
+ * else a yes above 150% of it and above the lowest wage of the law.
  */
 export function mayWork(ctx: ReadCtx, person: string, job: Job, median: () => bigint): Checked<null> {
   if (job.employer === person) return refuse('FORBIDDEN', `${job.job_id} is a job of your own`);
@@ -81,7 +88,7 @@ export function mayWork(ctx: ReadCtx, person: string, job: Job, median: () => bi
   // Up to the median it does not matter who is close, and most jobs end here.
   if (!wageNeedsApproval(wage, median(), true)) return accept(null);
   const close = closeToManager(ctx, org, person);
-  if (!close && !wageNeedsApproval(wage, median(), false)) return accept(null);
+  if (!close && !highWage(ctx, wage, median)) return accept(null);
   if (allowed(org, wage, (name) => name === person || (name === null && !close))) return accept(null);
   return refuse('RULE_VIOLATION', `the owners have not allowed the wage of ${job.job_id} for you`, { rule: 'org.self_dealing' });
 }

@@ -1,4 +1,5 @@
 // 継続計画・歯止め・判断のタスク・日次の実績（time.md §5・§7・§9）。規則どおりの町で見る。
+import './no-substitute.ts';
 import { decodeState, encodeState } from '@ai-nation/core';
 import { EXT, qtyToAmt, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
@@ -1055,7 +1056,7 @@ describe('止めても、刻みを変えても同じ', () => {
   });
 
   it('時計の刻みが違っても同じ', () => {
-    advanceShapes(townBody(), at(2, 1, 50), TIMES.map(([minute, person, type, payload]) => ({ at: minute, person, type, payload })), [97, 1440], world);
+    advanceShapes(townBody(), at(2, 1, 50), TIMES.map(([minute, person, type, payload]) => ({ at: minute, person, type, payload })), [37, 97, 1440], world);
   });
 });
 

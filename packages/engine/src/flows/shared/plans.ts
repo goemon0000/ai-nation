@@ -16,7 +16,7 @@ export const todayOf = (ctx: ReadCtx): number => toGameTime(ctx.now).day;
 export const stockOf = (ctx: ReadCtx, acc: string, good: OrderMarket): number => amtToQty(ctx.ledger.goodBalance(acc, good));
 /** Owners with a plan in force, a plan for tomorrow or the substitute. */
 export const seatedOwners = (ctx: ReadCtx): string[] => Object.keys(ctx.state.plans.seats).sort(compareId);
-const doneOn = (ctx: ReadCtx, { owner, step, day }: Origin): number => ctx.state.plans.actual[owner]?.[step]?.[day]?.qty ?? 0;
+export const doneOn = (ctx: ReadCtx, { owner, step, day }: Origin): number => ctx.state.plans.actual[owner]?.[step]?.[day]?.qty ?? 0;
 
 /** The step that is in force now. While the substitute acts there is none. */
 export function planStep<K extends PlanStep['do']>(ctx: ReadCtx, owner: string, kind: K, name: string = kind): Extract<PlanStep, { do: K }> | undefined {

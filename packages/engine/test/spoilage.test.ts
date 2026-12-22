@@ -1,4 +1,5 @@
 // 腐敗と、注文の期限（time.md §3・§4・§9、経済 §3、ADR-0014）。
+import './no-substitute.ts';
 import { EXT, goodOf, lotOf, NAT, TRANSIT, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';

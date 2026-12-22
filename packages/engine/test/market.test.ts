@@ -1,4 +1,5 @@
 // 市場: 注文・板寄せ・行商人（time.md §4、経済 §4.1・§6・§7）。
+import './no-substitute.ts';
 import { batchId, stateHash, tiebreakKey, type EventEnvelope } from '@ai-nation/core';
 import { EXT, NAT } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
