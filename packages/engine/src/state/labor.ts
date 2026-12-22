@@ -2,7 +2,7 @@
 // (slice in kernel/slices/labor.ts).
 import { compareId, compareStr, MINUTES_PER_DAY, toGameTime, type EventEnvelope } from '@ai-nation/core';
 import { NAT, type LedgerOp } from '@ai-nation/ledger';
-import { shiftWage, type Assignment } from '@ai-nation/rules';
+import { shiftWage, type Assignment, type PaidWork } from '@ai-nation/rules';
 import type { CommonData } from '../kernel/apply.ts';
 import { thaw } from '../kernel/data.ts';
 import type { Ctx, ReadCtx, SchedRequest, StateModule } from '../kernel/module.ts';
@@ -50,7 +50,7 @@ interface ShiftCut extends ShiftRef { slots: number; end: number; reason: 'hunge
 interface ShiftDropped extends ShiftRef { reason: DropReason; /** Counts as income all the same. */ forgone: string }
 interface ShiftStarted extends ShiftRef { wage_hold: string | null }
 interface ShiftEnded extends ShiftRef { slots: number; worked: number; end: number }
-interface WagePaid extends ShiftRef { gross: string; tax: string; net: string; unpaid: string; /** For the income of 7 days. */ counted: string }
+interface WagePaid extends ShiftRef { worked: number; hourly_wage: string; gross: string; tax: string; net: string; unpaid: string; /** For the income of 7 days. */ counted: string }
 interface NoticeGiven { contract_id: string; person: string; employer: string; by: NoticeBy; ends_day: number }
 interface ContractEnded { contract_id: string; person: string; employer: string; reason: EndReason }
 interface CapacitySet { day: number; reduced: [string, number][]; wages_from: number }
@@ -199,6 +199,10 @@ export const labor: StateModule<'labor'> = {
       if (find(own.shifts, d.shift_id).status !== 'ended') throw new Error(`${d.shift_id} is not over`);
       delete own.shifts[d.shift_id];
       countIncome(own, d.person, d.day, BigInt(d.counted));
+      if (BigInt(d.gross) > 0n) {
+        const at = (own.paid7[d.day] ??= {});
+        at[d.hourly_wage] = (at[d.hourly_wage] ?? 0) + d.worked;
+      }
       own.previous_employer[d.person] = d.employer;
       const amount = BigInt(d.unpaid);
       if (amount > 0n) {
@@ -223,6 +227,7 @@ export const labor: StateModule<'labor'> = {
         for (const d of Object.keys(days)) if (Number(d) < wages_from) delete days[d];
         if (Object.keys(days).length === 0) delete own.wages7[person];
       }
+      for (const d of Object.keys(own.paid7)) if (Number(d) < wages_from) delete own.paid7[d];
     },
   },
   derive: (state) => {
@@ -327,9 +332,18 @@ function brokenIncome({ labor: own }: Readonly<ShardState>): string[] {
     const n = Object.keys(days).length;
     if (n < 1 || n > WAGE_DAYS) out.push(`labor: ${person} has wages of ${n} days`);
   }
+  const days = Object.keys(own.paid7).length;
+  if (days > WAGE_DAYS) out.push(`labor: paid work of ${days} days`);
+  for (const [day, at] of Object.entries(own.paid7)) {
+    for (const [hourly, slots] of Object.entries(at)) if (slots < 1) out.push(`labor: ${slots} slots paid at ${hourly} on day ${day}`);
+  }
   for (const [id, u] of Object.entries(own.unpaid)) if (u.amount <= 0n) out.push(`labor: ${id} is owed ${u.amount}`);
   return out;
 }
+
+/** Work that was paid in the last 7 days: what the median wage of the town is made of (organizations.md §6). */
+export const paidWork = ({ labor: own }: Readonly<ShardState>): PaidWork[] =>
+  Object.values(own.paid7).flatMap((at) => Object.entries(at).map(([hourly, slots]) => ({ hourly: BigInt(hourly), slots })));
 
 export const shiftId = (contract_id: string, day: number): string => `${contract_id}:${day}`;
 
@@ -575,6 +589,8 @@ export function payWage(ctx: Ctx, s: Shift, worked: number, taxOf: (paid: bigint
     visibility: between(ctx, s.person, c.employer),
     data: {
       ...refOf(s, c),
+      worked,
+      hourly_wage: `${c.hourly_wage}`,
       gross: `${gross}`,
       tax: `${tax}`,
       net: `${net}`,
@@ -616,6 +632,7 @@ export function endContract(ctx: Ctx, c: Contract, reason: EndReason): void {
 export function setCapacity(ctx: Ctx, day: number, reduced: [string, number][]): void {
   const own = ctx.state.labor;
   const wages_from = day - ctx.rules.time.proxy.income_window_days + 1;
+  // A day with paid work is a day with wages as well.
   const old = Object.values(own.wages7).some((days) => Object.keys(days).some((d) => Number(d) < wages_from));
   if (!old && reduced.length === 0 && Object.keys(own.capacity).length === 0 && Object.keys(own.worked).length === 0) return;
   ctx.emit({ type: 'labor.capacity_set@1', visibility: 'admin', data: { day, reduced, wages_from } satisfies CapacitySet });

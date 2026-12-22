@@ -1,6 +1,6 @@
 // Jobs, applications, the hourly matching, shifts and wages (time.md §5, §8 and §9; economy §5).
 import { compareId, DAYS_PER_SEASON, EntityIdString, MINUTES_PER_DAY, MoneyString, tiebreakKey, toGameTime } from '@ai-nation/core';
-import { matchJobs, reserveFromFunds, shiftWage, workableSlots, type Applicant, type Commitment, type Job } from '@ai-nation/rules';
+import { matchJobs, medianWage, reserveFromFunds, shiftWage, workableSlots, type Applicant, type Commitment, type Job } from '@ai-nation/rules';
 import { Type, type Static } from '@sinclair/typebox';
 import { accept, defineCommand, refuse, type Checked, type Command, type Ctx, type Flow, type ReadCtx } from '../kernel/module.ts';
 import type { Application, Contract, JobWish, Shift } from '../kernel/slices/labor.ts';
@@ -11,6 +11,7 @@ import {
   hire,
   lastDay,
   openJob,
+  paidWork,
   planShift,
   setApplications,
   setCapacity,
@@ -68,12 +69,15 @@ const ContractBody = Type.Object({ contract_id: EntityIdString }, exact);
 const today = (ctx: ReadCtx): number => toGameTime(ctx.now).day;
 const startOf = (job: Job): number => job.start_day * MINUTES_PER_DAY + job.start_minute;
 
-/** Nobody hires himself, and who manages a business works there only for a wage within the limit set for him. */
+/**
+ * Nobody hires himself, and who manages a business works there only for a wage within the limit that a
+ * meeting set, or else within the median of the town (organizations.md §6).
+ */
 function mayWork(ctx: ReadCtx, person: string, job: Job): boolean {
   if (job.employer === person) return false;
   const org = ctx.state.orgs.orgs[job.employer];
   if (org?.manager !== person) return true;
-  return org.manager_pay_cap !== null && job.hourly_wage <= org.manager_pay_cap;
+  return job.hourly_wage <= (org.manager_pay_cap ?? medianWage(paidWork(ctx.state), ctx.rules.economy));
 }
 
 function fits(w: JobWish, { job, work }: { job: Job; work: string }): boolean {

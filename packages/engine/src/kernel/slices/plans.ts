@@ -1,6 +1,6 @@
 /** Standing plans, guards, substitute plans, tasks and what was done today (time.md §6 and §7). Owner: `plans`. */
 import type { GoodId } from '@ai-nation/rules';
-import type { FacilityKind, Recipe } from './production.ts';
+import type { Recipe } from './production.ts';
 import type { JobWish } from './labor.ts';
 
 /** Bought per day, or up to a stock. */
@@ -12,7 +12,8 @@ export type PlanStep =
   | { do: 'produce'; recipe: Recipe; qty_per_day: number }
   | { do: 'sow'; parcels: number }
   | { do: 'tend'; slots_per_day: number }
-  | { do: 'construct'; kind: FacilityKind }
+  /** Public works. A plan to build a facility is not for this phase. */
+  | { do: 'construct'; programme_id: string; slots_per_day: number }
   | { do: 'offer_job'; work: string; hourly_wage: bigint; slots: number; openings: number; days: number; start_minute: number }
   | { do: 'apply_job'; wish: JobWish }
   | { do: 'distribute'; payout_bp: number };
@@ -21,7 +22,8 @@ export type GuardIf =
   | { if: 'ref_price_outside'; good: GoodId; min: bigint; max: bigint }
   | { if: 'stock_below'; good: GoodId; qty: number }
   | { if: 'cash_below'; amount: bigint }
-  | { if: 'fill_shortfall'; step: string; bp: number }
+  /** Less than `bp` of what was planned for the step in the last `days` days (1 to 7). */
+  | { if: 'fill_shortfall'; step: string; bp: number; days: number }
   | { if: 'job_lost' | 'worker_left' | 'law_changed' }
   | { if: 'hunger'; at_least: number };
 export type GuardThen = 'notify' | 'pause_buys' | 'pause_sells' | 'pause_production' | 'fallback';
@@ -65,7 +67,13 @@ export interface Task {
   /** Number of the entry that ends it: an uptime entry, later the planned `task.deadline`. */
   deadline_no: number;
   options: string[];
+  /** The same person, kind, cause and version again: counted here instead of a new task. */
+  times: number;
+  /** How bad it was at the worst; what is measured depends on the kind. Null = nothing to measure. */
+  worst: bigint | null;
   status: 'open' | 'closed';
+  /** Null while it is open. `rejected`: the answer could not be carried out any more; `resolved`: the cause went away. */
+  outcome: 'answered' | 'expired' | 'rejected' | 'resolved' | null;
   closed_day: number | null;
 }
 
@@ -74,11 +82,19 @@ export interface Actual {
   amt: bigint;
 }
 
+/** What a step was to do on a day, and what it did. */
+export interface DayOfStep {
+  planned: number;
+  done: number;
+}
+
 export interface PlansSlice {
   /** Person or business -> plan. */
   seats: Record<string, PlanSeat>;
   tasks: Record<string, Task>;
   /** Owner -> step -> done today (engine.md §2.2). Cleared by `plan.open`. */
   actual: Record<string, Record<string, Actual>>;
+  /** Owner -> step -> day -> amounts, for the 7 days before today. Only days on which the step was to do something. */
+  past7: Record<string, Record<string, Record<string, DayOfStep>>>;
 }
-export const emptyPlans = (): PlansSlice => ({ seats: {}, tasks: {}, actual: {} });
+export const emptyPlans = (): PlansSlice => ({ seats: {}, tasks: {}, actual: {}, past7: {} });

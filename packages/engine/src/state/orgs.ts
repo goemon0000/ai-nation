@@ -31,6 +31,7 @@ export const orgs: StateModule<'orgs'> = {
         payees: {},
         manager_seen_ms: 0,
         dismissal_rest: null,
+        broke_since_day: null,
       };
     },
     'org.endowed@1': (own, event) => {

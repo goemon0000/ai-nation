@@ -94,6 +94,8 @@ export interface LaborSlice {
   full_day: number | null;
   /** Person -> day -> wages before tax, for the last 7 days. */
   wages7: Record<string, Record<string, bigint>>;
+  /** Day -> wage per hour (in decimal) -> slots of work that was paid at it, for the last 7 days. */
+  paid7: Record<string, Record<string, number>>;
   previous_employer: Record<string, string>;
 }
 export const emptyLabor = (): LaborSlice => ({
@@ -107,6 +109,7 @@ export const emptyLabor = (): LaborSlice => ({
   worked: {},
   full_day: null,
   wages7: {},
+  paid7: {},
   previous_employer: {},
 });
 

@@ -6,6 +6,7 @@ import { contractOf, endWork, settleShift, shiftOf, skipShift } from '../src/flo
 import { brokenInvariants, createRuntime, engineParts } from '../src/index.ts';
 import { accept, defineCommand, type Ctx, type Flow, type StateModule } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
+import { paidWork } from '../src/state/labor.ts';
 import { changeHunger, people } from '../src/state/people.ts';
 import { acc, advanceShapes, at, crashEverywhere, economyHash, options, per, replayOnly, rules, run, Script, type Run } from './harness.ts';
 
@@ -233,15 +234,29 @@ describe('応募', () => {
 
   it('自分の求人には条件の応募も当たらない。経営者は決めた上限までなら自分の事業体で働ける', () => {
     expect(of(go(start().command(1, 'job.apply', wish()).command(1, 'job.offer', offer()).advance(at(0, 1))), 'contract.made')).toEqual([]);
-    const manager = (cap: string | null) =>
+    const manager = (cap: string | null, hourly_wage = '100') =>
       of(
         go(
           start().command(1, 'test.org', { manager: per(1), cap }).command(1, 'job.apply', wish())
-            .command(1, 'job.offer', offer({ employer: ORG })).advance(at(0, 1)),
+            .command(1, 'job.offer', offer({ employer: ORG, hourly_wage })).advance(at(0, 1)),
         ),
         'contract.made',
       ).length;
-    expect([manager('100'), manager('99'), manager(null)]).toEqual([1, 0, 0]);
+    expect([manager('100'), manager('99')]).toEqual([1, 0]);
+    // 上限を決めていなければ町の中央値まで。払った勤務がまだ無いので、基準の時間給の 100
+    expect([manager(null), manager(null, '101'), manager('101', '101')]).toEqual([1, 0, 1]);
+  });
+
+  it('上限の無い経営者の線は、払った勤務の中央値と一緒に動き、8 日目に基準へ戻る', () => {
+    const wage = (hourly_wage: string, day: number) => {
+      const s = start(3).command(1, 'job.offer', offer({ hourly_wage: '120' })).command(2, 'job.apply', apply(JOB)).advance(at(0, 14));
+      // パンは 3 日目に腐る。空腹で働ける枠が減る分を除く（枠は 0:00 に決まる）
+      s.advance(at(day - 1, 23)).command(3, 'test.hunger', { who: per(3), hunger: 0 });
+      s.command(3, 'test.org', { manager: per(3) }).advance(at(day, 0));
+      s.command(3, 'job.apply', wish()).command(3, 'job.offer', offer({ employer: ORG, hourly_wage, start_day: day })).advance(at(day, 1));
+      return of(go(s), 'contract.made').filter((d) => d.contract.employer === ORG).length;
+    };
+    expect([wage('120', 1), wage('121', 1), wage('120', 6), wage('120', 7), wage('100', 7)]).toEqual([1, 0, 1, 0, 1]);
   });
 });
 
@@ -475,10 +490,31 @@ describe('勤務と賃金', () => {
     expect(start(8)).toThrow('income of 8 days');
   });
 
+  it('払った勤務の時間給と枠を、勤務の日ごとに数える。払いの無い勤務は数えない', () => {
+    // 2 は 16 枠、3 は 4 枠で早退、4 は来ない
+    const s = start(5).command(1, 'job.offer', offer()).command(5, 'job.offer', offer({ hourly_wage: '80', openings: 2 }));
+    s.command(2, 'job.apply', apply(JOB)).command(3, 'job.apply', apply('job_20001')).command(4, 'job.apply', apply('job_20001')).advance(at(0, 1));
+    const planned = Object.values(own(go(s)).shifts);
+    const of4 = planned.find((x) => x.person === per(4))?.id;
+    const of3 = planned.find((x) => x.person === per(3))?.id;
+    s.command(4, 'test.absent', { shift: of4 }).advance(at(0, 10)).command(3, 'test.leave_early', { shift: of3, worked: 4 }).advance(at(0, 14));
+    const r = go(s);
+    expect(own(r).paid7).toEqual({ 0: { 100: 16, 80: 4 } });
+    expect(paidWork(r.rt.state)).toEqual(expect.arrayContaining([{ hourly: 100n, slots: 16 }, { hourly: 80n, slots: 4 }]));
+    const twice = go(hired({ openings: 2 }, 3).command(3, 'job.apply', apply(JOB)).advance(at(0, 14)));
+    expect(own(twice).paid7).toEqual({ 0: { 100: 32 } });
+    const none = go(hired().advance(at(0, 9)).command(2, 'test.leave_early', { shift: shift(0), worked: 0 }));
+    expect(own(none).paid7).toEqual({});
+    // 日をまたぐ勤務は始まった日の物
+    expect(own(go(hired({ start_minute: 1320, slots: 32 }).advance(at(1, 6)))).paid7).toEqual({ 0: { 100: 32 } });
+  });
+
   it('所得は今日を含む 7 日分だけ残す', () => {
     const s = hired().advance(at(6, 23));
     expect(own(go(s)).wages7).toEqual({ [per(2)]: { 0: 400n } });
-    expect(own(go(s.advance(at(7, 0)))).wages7).toEqual({});
+    expect(own(go(s)).paid7).toEqual({ 0: { 100: 16 } });
+    const { wages7, paid7 } = own(go(s.advance(at(7, 0))));
+    expect({ wages7, paid7 }).toEqual({ wages7: {}, paid7: {} });
   });
 });
 
@@ -635,6 +671,8 @@ describe('不変条件', () => {
     expect(broken((s) => (s.labor.capacity[per(2)] = 15))).toContain('can do 15');
     expect(broken((s) => (s.labor.worked[per(2)] = 17))).toContain('can do 32');
     expect(broken((s) => (s.labor.wages7[per(2)] = {}))).toContain('wages of 0 days');
+    expect(broken((s) => (s.labor.paid7 = { 0: { 100: 0 } }))).toContain('0 slots paid at 100');
+    expect(broken((s) => (s.labor.paid7 = Object.fromEntries(Array.from({ length: 8 }, (_, d) => [d, {}]))))).toContain('paid work of 8 days');
     expect(broken((s) => (s.labor.unpaid.x = { amount: 0n }))).toContain('is owed 0');
   });
 });

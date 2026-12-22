@@ -20,20 +20,20 @@ E3 = `plans`（継続計画・代行・歯止め・判断タスク）、`orgs`�
 
 | # | 差 | 案 |
 |---|---|---|
-| 1 | `fill_shortfall` は仕様では「直近 n 日」だが、型に日数が無く、`actual` は今日の分だけ | `days`（1〜7）を足し、`PlansSlice` に手順ごとの過去 7 日の実績と予定の量を持つ |
-| 2 | `construct` は仕様では公共事業の ID と 1 日の枠、型は `kind: FacilityKind` だけ | `{ programme_id, slots_per_day }` に変える。設備を建てる計画は Phase 1 |
-| 3 | `Task` に、重複をまとめる回数・悪化の度合いと、終わり方（`expired`・`rejected`・`resolved`・答えた）が無い | `times`・`worst`・`outcome` を足す |
+| 1 | `fill_shortfall` は仕様では「直近 n 日」だが、型に日数が無く、`actual` は今日の分だけ | **済み**。`days` と `PlansSlice.past7`（主体 → 手順 → 日 → 予定と実績）。1〜7 の範囲は P が命令の形で見る |
+| 2 | `construct` は仕様では公共事業の ID と 1 日の枠、型は `kind: FacilityKind` だけ | **済み**。`{ programme_id, slots_per_day }`。設備を建てる計画は Phase 1 |
+| 3 | `Task` に、重複をまとめる回数・悪化の度合いと、終わり方（`expired`・`rejected`・`resolved`・答えた）が無い | **済み**。`times`・`worst`・`outcome` |
 | 4 | 救済の**立替**を記録する所が無い（経済 §4.1、organizations.md §5） | `ReliefSlice` に人物ごとの立替の残りを持つ。足すのは needs（E2 で入れた救済の流れ）、減らすのは分配。上限は救済の時の持分の評価額 |
-| 5 | 町の時間給の中央値（直前 7 日）を出す元が無い。`wages7` は額だけ | `labor` に、払った勤務の時間給と枠を日ごとに持つ（7 日）。中央値の計算は `rules`。重みは枠の数 |
-| 6 | 板寄せを通らない移転の**相手**が残らない（関係者の判定。organizations.md §6） | Phase 0 で起きるのは持分の譲渡だけ。`orgs` に譲渡の相手を 90 日分持つ。贈与を入れる時に広げる |
-| 7 | 事業体の「在庫も資金も無い状態が 1 季節」を数える所が無い | `Org` に `broke_since_day` |
+| 5 | 町の時間給の中央値（直前 7 日）を出す元が無い。`wages7` は額だけ | **済み**。`labor.paid7` と `paidWork(state)`。`medianWage`（rules）に渡す。重みは働いた枠の数、日は勤務の始まった日 |
+| 6 | 板寄せを通らない移転の**相手**が残らない（関係者の判定。organizations.md §6） | **済み**（型だけ。書くのは O）。`OrgsSlice.transfers`（90 日分・古い順）。Phase 0 で起きるのは持分の譲渡だけ。贈与を入れる時に広げる |
+| 7 | 事業体の「在庫も資金も無い状態が 1 季節」を数える所が無い | **済み**（型だけ。書くのは O）。`Org.broke_since_day` |
 | 8 | 票と分配の計算が `rules` に無い | **済み**。`voting.ts`（`tallyMotion`・`tallyElection`・`tallyCouncil`・`isTenthOfShares`）、`shares.ts`（`netWorth`・`holdingValue`・`unitFloorPrice`・`minIssuePrice`・`medianWage`・`wageNeedsApproval`）、前からある `payroll.ts`（`distributable`・`distribute`・`defaultPublicWorksBudget`） |
 
 共通の口:
 
 - **誰の名で動くか** `flows/shared/authority.ts`: `mayActFor(ctx, person, owner)`。本人なら可、事業体なら経営者だけ、町は E3 では人間の代行者なし（エンジンの代行だけ）。断る時は `FORBIDDEN`。
 - **命令の `owner`**: `market.*` と `job.*` の payload に任意の `owner` を足す（無ければ本人）。`actor` は事業体、`data.by` は行動した人物、数の予算は人物（engine.md §4）。経営者が行動したら `managerSeen` を呼ぶ。
-- **求人の承認**: 時間給が中央値の 150% を超える求人、関係者を雇う求人は、承認が無ければ `RULE_VIOLATION`（`org.self_dealing`・`org.manager_pay`）。経営者の報酬の上限が未設定なら中央値まで（今は 0 扱いで働けない）。
+- **求人の承認**: 時間給が中央値の 150% を超える求人、関係者を雇う求人は、承認が無ければ `RULE_VIOLATION`（`org.self_dealing`・`org.manager_pay`）。経営者の報酬の上限が未設定なら中央値まで（応募の側は**済み**: `mayWork`）。
 - **`recordActual` の置き場**: 約定・産出・勤務の確定の側で呼ぶ。`state/plans.ts` の最小（`recordActual` と空の席）を段 0 で置き、4 つの流れに呼び出しを入れておく。第 1 波は中身だけを足す。
 
 創設の仕上げも段 0: 3 つの事業体の選任の総会を開く（`openMeeting`）。総会を閉じる `org.deadline` が無いうちは `PENDING` のまま。

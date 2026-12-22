@@ -23,6 +23,16 @@ export interface Org {
   manager_seen_ms: number;
   /** After a dismissal was voted down: no new vote about this manager until that day. */
   dismissal_rest: { manager: string; until_day: number } | null;
+  /** First day of having neither stock nor money, without a break until now; null = it has some. */
+  broke_since_day: number | null;
+}
+
+/** Shares that went from one holder to another. Whoever dealt with the manager is related to him for 90 days. */
+export interface ShareTransfer {
+  org_id: string;
+  from: string;
+  to: string;
+  day: number;
 }
 
 /** What a meeting decides. */
@@ -57,5 +67,7 @@ export interface OrgsSlice {
   orgs: Record<string, Org>;
   /** Open meetings only. */
   meetings: Record<string, Meeting>;
+  /** Of the last 90 days, oldest first. */
+  transfers: ShareTransfer[];
 }
-export const emptyOrgs = (): OrgsSlice => ({ orgs: {}, meetings: {} });
+export const emptyOrgs = (): OrgsSlice => ({ orgs: {}, meetings: {}, transfers: [] });
