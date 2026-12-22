@@ -11,6 +11,7 @@ import { openPeddler } from '../state/market.ts';
 import { endowOrg, foundOrg } from '../state/orgs.ts';
 import { createBinding, createPerson } from '../state/people.ts';
 import { addFacility } from '../state/production.ts';
+import { openElection } from './shared/orgs.ts';
 
 const Name = Type.String({ minLength: 1, maxLength: 64 });
 
@@ -79,6 +80,8 @@ function firstTown(ctx: Ctx, name: string, names: Readonly<Record<OrgKind, strin
     const id = foundOrg(ctx, kind, names[kind]);
     endowOrg(ctx, id, { nat: `${nat}`, goods: lots(ctx, names[kind], goods), shares });
     if (facility) addFacility(ctx, id, facility);
+    // Nobody manages it yet: the owners choose.
+    openElection(ctx, id);
     return id;
   };
   const farm = business('farm', cash.farm, { wheat: start.private_wheat_kg });

@@ -21,7 +21,8 @@ const BAKERY = 'org_20001';
 const QUARRY = 'org_30001';
 const MAYOR = 10;
 const HOUR = 3_600_000;
-const bil = (n: number): string => `bill_${n}0001`;
+/** 番号の列は事業体の総会と同じ物。町の始まりに 3 社の経営者の選任が 1〜3 番を取り、空席なら日が替わって開き直す時にまた 3 つ取る。 */
+const bil = (n: number): string => `bill_${n + 3}0001`;
 const law = (n: number): string => `law_${n}0001`;
 
 // ---- 試験用の命令: 席を置き、お金と物を渡し、流れから呼ぶ関数を直接呼ぶ ----
@@ -228,7 +229,7 @@ describe('議案を出す', () => {
   it('否決から 10 ゲーム日は、値を変えても同じ物を出せない', () => {
     const s = new Hall(5).propose(1, SALES_TAX()).decide(1, 'nnn').propose(1, SALES_TAX(1)).propose(1, { kind: 'law', change: { topic: 'income_tax_bp', value: 1 } });
     // ほかの議案が前の日に終わっても、休みは縮まない
-    s.advance(at(9, 1)).propose(3, RELEASE_LAW).decide(3, 'nnn');
+    s.advance(at(9, 1)).propose(3, RELEASE_LAW).decide(6, 'nnn');
     s.advance(at(9, 23)).propose(2, SALES_TAX(1)).advance(at(10, 0)).propose(2, SALES_TAX(1));
     const r = go(s);
     expect(said(s, r).slice(4)).toEqual(['RULE_VIOLATION', 'ok', 'ok', 'ok', 'ok', 'ok', 'RULE_VIOLATION', 'ok']);
@@ -446,7 +447,7 @@ describe('法の施行', () => {
     const r = go(s.advance(at(1, 0)));
     expect(own(r)).toMatchObject({ values: { sales_tax_bp: 300, income_tax_bp: 2000 }, in_force: { sales_tax_bp: { id: law(1), since_day: 1 } } });
     expect(own(r).coming).toEqual({});
-    s.propose(1, SALES_TAX(400)).propose(2, SALES_TAX(500)).wait(36).vote(2, 'yyy').vote(3, 'yyy').wait(30).advance(at(2, 0));
+    s.propose(1, SALES_TAX(400)).propose(2, SALES_TAX(500)).wait(36).vote(5, 'yyy').vote(6, 'yyy').wait(30).advance(at(2, 0));
     expect(own(go(s))).toMatchObject({ values: { sales_tax_bp: 500 }, in_force: { sales_tax_bp: { id: law(3), since_day: 2 } }, coming: {} });
   });
 

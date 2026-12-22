@@ -12,7 +12,7 @@ import { acc, advanceShapes, at, crashEverywhere, economyHash, options, per, rel
 
 /** 町と事業体は、ほかの担当の部品ができるまで試験用の物で置く。救済はその日の一覧だけを置く。 */
 const holder = (slice: 'gov' | 'orgs' | 'relief', type: string, apply: (own: any, d: any) => void): StateModule =>
-  ({ slice, appliers: { [type]: (own: any, e: EventEnvelope) => apply(own, structuredClone(e.data)) }, derive: () => null, ...(slice === 'gov' && { refs: { 'gov.deadline': () => false } }), invariants: () => [] }) as any;
+  ({ slice, appliers: { [type]: (own: any, e: EventEnvelope) => apply(own, structuredClone(e.data)) }, derive: () => null, refs: slice === 'gov' || slice === 'orgs' ? { [`${slice}.deadline`.replace('orgs', 'org')]: () => false } : {}, invariants: () => [] }) as any;
 const TOWN = 'gov_10001';
 const ORG = 'org_10001';
 const PROGRAMME = 'law_10001';
@@ -23,10 +23,10 @@ const gov = holder('gov', 'test.gov@1', (own, d) => {
   if (d.programme) own.programmes[d.programme.id] = { ...d.programme, body: { ...d.programme.body, hourly_wage: BigInt(d.programme.body.hourly_wage) } };
 });
 const orgsHolder = holder('orgs', 'test.org@1', (own, d) => {
-  own.orgs[d.id] = { ...d, manager_pay_cap: d.cap === null ? null : BigInt(d.cap), approvals: [], shares: {}, manager_seen_ms: 0 };
+  own.orgs[d.id] = { ...d, manager_pay_cap: d.cap === null ? null : BigInt(d.cap), approvals: [], shares: { [per(1)]: 1 }, manager_seen_ms: 0 };
 });
 const noteSeen = (own: any, e: any): void => void (own.orgs[e.data.org_id].manager_seen_ms = e.data.uptime_ms);
-const orgs: StateModule = { ...orgsHolder, appliers: { ...orgsHolder.appliers, 'org.manager_seen@1': noteSeen } } as any;
+const orgs: StateModule = { ...orgsHolder, appliers: { ...orgsHolder.appliers, 'org.manager_seen@1': noteSeen, 'org.day_closed@1': () => {} } } as any;
 const relief = holder('relief', 'test.relief@1', (own, d) => {
   // 自分で買った人（`bought`）は、取り置きはあっても救済の対象ではない
   own.today = { day: d.day, eligible: d.who, kept: Object.fromEntries((d.bought ?? []).map((p: string) => [p, {}])), short: {} };
@@ -196,8 +196,8 @@ describe('求人', () => {
     expect(nat(day, r.rt.state.orgs.orgs[ORG]?.acc as string)).toBe(600n);
     expect(nat(day, acc(2))).toBe(1400n);
     expect(seen(day, 'wage.paid')).toEqual([`parties:${per(1)},${per(2)}`]);
-    s.command(1, 'job.offer', offer({ employer: ORG, start_day: 1 })).command(1, 'test.org', { manager: per(1), status: 'liquidating' });
-    refused(s, 1, 'job.offer', offer({ employer: ORG, start_day: 1 }), 'INVALID_STATE');
+    s.command(1, 'job.offer', offer({ employer: ORG, start_day: 1 })).command(1, 'test.org', { manager: null, status: 'liquidating' });
+    refused(s, 1, 'job.offer', offer({ employer: ORG, start_day: 1 }), 'FORBIDDEN');
     expect(of(go(s.advance(at(0, 15))), 'job.closed').at(-1)).toMatchObject({ job_id: 'job_20001', reason: 'employer_gone' });
   });
 });

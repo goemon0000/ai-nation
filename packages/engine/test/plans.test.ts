@@ -9,7 +9,7 @@ import { visibleTo } from '../src/kernel/commands.ts';
 import { accept, defineCommand, type Ctx, type Flow } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
 import { enactLaw, gov } from '../src/state/gov.ts';
-import { orgs } from '../src/state/orgs.ts';
+import { dissolveOrg, orgs } from '../src/state/orgs.ts';
 import { changeHunger, die, people } from '../src/state/people.ts';
 import { openTask, recordActual } from '../src/state/plans.ts';
 import { advanceShapes, at, crashEverywhere, options, per, replayOnly, rules, run, Script, townBody, type Run } from './harness.ts';
@@ -38,6 +38,7 @@ const DOES: Record<string, (ctx: Ctx, ...args: any[]) => unknown> = {
   /** 議会が決めた法。`day` の 00:00 に効く。 */
   enact: (ctx, topic, day) => enactLaw(ctx, 'bill_990001', { topic, value: 100 }, day),
   org: (ctx, org, more) => ctx.emit({ type: 'test.org@1', visibility: 'admin', data: { org, more } }),
+  dissolve: (ctx, org) => dissolveOrg(ctx, org),
   question: (ctx, n, owner) => openTask(ctx, { person: per(n), owner, kind: 'test', cause: 'test', plan: null, options: ['yes'], worst: null }, 'none'),
   did: (ctx, owner, step, day, qty) => recordActual(ctx, { owner, step, day }, qty, 0n),
 };
@@ -246,9 +247,9 @@ describe('計画を置く', () => {
     expect([seat(r, BAKERY)?.next?.owner, seat(r, per(BOSS)), org?.manager_seen_ms === r.rt.state.progress.uptime_ms]).toEqual([BAKERY, undefined, true]);
   });
 
-  it('閉じる途中の事業体には置けない', () => {
-    const w = new Town().do(['org', BAKERY, { status: 'closing' }]).advance(at(0, 5)).plan(BOSS, { owner: BAKERY });
-    expect(said(run(w.inputs, world))[1]).toBe('INVALID_STATE');
+  it('閉じる途中の事業体には、経営者だった人も置けない', () => {
+    const w = new Town().do(['dissolve', BAKERY]).advance(at(0, 5)).plan(BOSS, { owner: BAKERY });
+    expect(said(run(w.inputs, world))[1]).toBe('FORBIDDEN');
   });
 });
 
@@ -293,7 +294,7 @@ describe('計画の終わり', () => {
 
   it.each<[string, unknown[]]>([
     ['本人が亡くなった', ['die', P]],
-    ['事業体が閉じ始めた', ['org', BAKERY, { status: 'closing' }]],
+    ['事業体が閉じ始めた', ['dissolve', BAKERY]],
   ])('%s 次の日に計画は無くなる', (_, step) => {
     const [n, more] = step[0] === 'die' ? [P, {}] : [BOSS, { owner: BAKERY }];
     const w = planned({ steps: [buy('wheat', 1, '100'), offer('bake')], guards: [guard({ if: 'cash_below', amount: '900000' })], ...more }, n);
@@ -306,7 +307,7 @@ describe('計画の終わり', () => {
 
   it('閉じ始めた事業体の計画は、その時から何もしない', () => {
     const w = planned({ owner: BAKERY, steps: [sell('wheat', 9000)], guards: [guard(poor('25000'))] }, BOSS).advance(at(1, 1));
-    w.do(['org', BAKERY, { status: 'closing' }], ['give', BAKERY, 'wheat', 5], ['give', BAKERY, 'NAT', -2000]);
+    w.do(['dissolve', BAKERY], ['give', BAKERY, 'wheat', 5], ['give', BAKERY, 'NAT', -2000]);
     const r = run(w.advance(at(1, 3)).inputs, world);
     const late = (type: string) => of(r, type).filter((e) => e.at > at(1, 1) && (e.order ?? e).owner === BAKERY);
     expect(['market.order_placed', 'plan.guard_tripped', 'plan.step_skipped'].map(late)).toEqual([[], [], []]);

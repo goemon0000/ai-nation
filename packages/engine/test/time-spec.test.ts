@@ -59,7 +59,7 @@ type Count = Record<string, number>;
 
 /** 1 人が 1 つ、でたらめな手を出す。通る手も断られる手もある。 */
 function anyMove(s: Live, roll: (n: number) => number, population: number, count: Count): void {
-  const { market, labor, plans, gov } = s.rt.state;
+  const { market, labor, plans, gov, orgs } = s.rt.state;
   const n = roll(population) + 1;
   const me = per(n);
   const pick = <T>(all: readonly T[]): T | undefined => all[roll(Math.max(all.length, 1))];
@@ -68,7 +68,7 @@ function anyMove(s: Live, roll: (n: number) => number, population: number, count
   const price = `${Math.floor((BASE[good] * (70 + roll(70))) / 100)}`;
   const day = Math.floor(s.now / DAY);
   const move = ((): [string, object] | null => {
-    switch (roll(18)) {
+    switch (roll(24)) {
       case 0:
       case 1:
       case 2:
@@ -115,6 +115,38 @@ function anyMove(s: Live, roll: (n: number) => number, population: number, count
       case 16: {
         const bill = pick(Object.keys(gov.bills));
         return bill === undefined ? null : ['gov.vote', { bill_id: bill, vote: pick(['yes', 'no', 'abstain']) }];
+      }
+      case 17: {
+        const org_id = pick(Object.keys(orgs.orgs));
+        return roll(3) ? ['org.stand', { org_id }] : ['org.nominate', { org_id, person: per(roll(population) + 1) }];
+      }
+      case 18:
+      case 19: {
+        const m = pick(Object.values(orgs.meetings));
+        if (!m) return null;
+        const answers = m.motion.topic === 'elect_manager' ? m.motion.candidates : ['yes', 'yes', 'no'];
+        return ['org.vote', { meeting_id: m.id, vote: pick([...answers, 'abstain']) }];
+      }
+      case 20: {
+        const org = pick(Object.values(orgs.orgs));
+        const motions = [
+          { topic: 'dismiss_manager' },
+          { topic: 'pay_cap', amount: `${50 + roll(200)}` },
+          { topic: 'liquidate' },
+          { topic: 'issue_shares', shares: 1 + roll(500), price: `${1 + roll(20_000)}`, hours: 30 + roll(30) },
+        ];
+        return ['org.propose', { org_id: org?.id, motion: pick(motions) }];
+      }
+      case 21: {
+        const p = pick(Object.keys(orgs.petitions));
+        const x = pick(Object.values(orgs.issues));
+        if (x && roll(2)) return ['org.subscribe', { issue_id: x.id, shares: 1 + roll(3) }];
+        return p === undefined ? null : ['org.support', { petition_id: p }];
+      }
+      case 22: {
+        const o = pick(Object.values(orgs.offers).filter((x) => x.to === me));
+        if (o) return ['org.accept_shares', { org_id: o.org_id, from: o.from, shares: o.shares, price: `${o.price}` }];
+        return ['org.offer_shares', { org_id: pick(Object.keys(orgs.orgs)), to: per(roll(population) + 1), shares: 1 + roll(5), price: `${roll(3000)}` }];
       }
       default: {
         const c = pick(Object.values(labor.contracts).filter((x) => x.person === me || x.employer === me));

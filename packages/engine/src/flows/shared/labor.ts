@@ -39,7 +39,7 @@ export function skipShift(ctx: Ctx, s: Shift, reason: DropReason, sched?: SchedR
 }
 
 /** Income tax of a wage. Without a town there is no tax. */
-function taxOf(ctx: ReadCtx, paid: bigint): { tax: bigint; town: string | null } {
+export function taxOf(ctx: ReadCtx, paid: bigint): { tax: bigint; town: string | null } {
   const { town, values } = ctx.state.gov;
   if (!town || !values) return { tax: 0n, town: null };
   return { tax: incomeTax(paid, values.income_tax_bp).tax, town: town.acc };

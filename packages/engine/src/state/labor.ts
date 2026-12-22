@@ -51,6 +51,8 @@ interface ShiftDropped extends ShiftRef { reason: DropReason; /** Counts as inco
 interface ShiftStarted extends ShiftRef { wage_hold: string | null }
 interface ShiftEnded extends ShiftRef { slots: number; worked: number; end: number }
 interface WagePaid extends ShiftRef { worked: number; hourly_wage: string; gross: string; tax: string; net: string; unpaid: string; /** For the income of 7 days. */ counted: string }
+/** `gross`: what is left of an unpaid wage and paid now. Nobody owes the rest any more. */
+interface WageSettled { shift_id: string; person: string; employer: string; gross: string; tax: string; net: string }
 interface NoticeGiven { contract_id: string; person: string; employer: string; by: NoticeBy; ends_day: number }
 interface ContractEnded { contract_id: string; person: string; employer: string; reason: EndReason }
 interface CapacitySet { day: number; reduced: [string, number][]; wages_from: number }
@@ -209,6 +211,11 @@ export const labor: StateModule<'labor'> = {
       if (amount > 0n) {
         addNew(own.unpaid, d.shift_id, { contract_id: d.contract_id, person: d.person, employer: d.employer, day: d.day, amount });
       }
+    },
+    'wage.settled@1': (own, event) => {
+      const { shift_id } = data<WageSettled>(event);
+      find(own.unpaid, shift_id);
+      delete own.unpaid[shift_id];
     },
     'contract.notice@1': (own, event) => {
       const d = data<NoticeGiven>(event);
@@ -610,6 +617,21 @@ export function payWage(ctx: Ctx, s: Shift, worked: number, taxOf: (paid: bigint
       counted: `${wageOf(ctx, c, s.slots)}`,
     } satisfies WagePaid,
     ledger,
+  });
+}
+
+/** Pays `gross` of a wage that is still owed, `tax` of it to the town, and forgets the rest. */
+export function settleUnpaid(ctx: Ctx, shift_id: string, from: string, gross: bigint, { tax, town }: { tax: bigint; town: string | null }): void {
+  const { person, employer } = find(ctx.state.labor.unpaid, shift_id);
+  const net = gross - tax;
+  const legs: [string, string][] = [[from, `-${gross}`]];
+  if (net > 0n) legs.push([personAcc(ctx, person), `${net}`]);
+  if (tax > 0n) legs.push([town as string, `${tax}`]);
+  ctx.emit({
+    type: 'wage.settled@1',
+    visibility: between(ctx, person, employer),
+    data: { shift_id, person, employer, gross: `${gross}`, tax: `${tax}`, net: `${net}` } satisfies WageSettled,
+    ...(gross > 0n ? { ledger: [{ op: 'post', asset: NAT, legs }] } : {}),
   });
 }
 

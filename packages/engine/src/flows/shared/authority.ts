@@ -25,12 +25,11 @@ export function actFor(ctx: ReadCtx, person: string, owner: string = person): Ch
   }
   const org = ctx.state.orgs.orgs[owner];
   if (!org || speaksFor(ctx.state, owner) !== person) return refuse('FORBIDDEN', `not the one who decides for ${owner}`);
-  if (org.status !== 'active') return refuse('INVALID_STATE', `${owner} is being closed`);
   return accept({ owner, acc: org.acc, manager: { owner, person } });
 }
 
 /** Shares went from one to the other in the last 90 days. */
-function closeToManager(ctx: ReadCtx, { manager }: Readonly<Org>, person: string): boolean {
+export function closeToManager(ctx: ReadCtx, { manager }: Readonly<Org>, person: string): boolean {
   if (manager === null) return false;
   const first = toGameTime(ctx.now).day - RELATED_DAYS;
   return ctx.state.orgs.transfers.some(
@@ -44,8 +43,9 @@ export function medianOf(ctx: ReadCtx): () => bigint {
   return () => (median ??= medianWage(paidWork(ctx.state), ctx.rules.economy));
 }
 
-const allowed = (ctx: ReadCtx, org: Readonly<Org>, wage: bigint, who: (person: string | null) => boolean): boolean =>
-  org.approvals.some((a) => a.until_day >= toGameTime(ctx.now).day && a.hourly_wage >= wage && who(a.person));
+/** The change of day drops the approvals that are over. */
+const allowed = (org: Readonly<Org>, wage: bigint, who: (person: string | null) => boolean): boolean =>
+  org.approvals.some((a) => a.hourly_wage >= wage && who(a.person));
 
 /**
  * Refuses an offer nobody could take: a high wage that no meeting has allowed, for anybody at all. A yes
@@ -53,7 +53,7 @@ const allowed = (ctx: ReadCtx, org: Readonly<Org>, wage: bigint, who: (person: s
  */
 export function mayOffer(ctx: ReadCtx, org: Readonly<Org>, wage: bigint, median: () => bigint): Checked<null> {
   if (!wageNeedsApproval(wage, median(), false)) return accept(null);
-  if ((org.manager_pay_cap ?? 0n) >= wage || allowed(ctx, org, wage, (name) => name === null || name !== org.manager)) return accept(null);
+  if ((org.manager_pay_cap ?? 0n) >= wage || allowed(org, wage, (name) => name === null || name !== org.manager)) return accept(null);
   return refuse('RULE_VIOLATION', 'a wage this high needs a yes of the owners', { rule: 'org.self_dealing' });
 }
 
@@ -75,6 +75,6 @@ export function mayWork(ctx: ReadCtx, person: string, job: Job, median: () => bi
   if (!wageNeedsApproval(wage, median(), true)) return accept(null);
   const close = closeToManager(ctx, org, person);
   if (!close && !wageNeedsApproval(wage, median(), false)) return accept(null);
-  if (allowed(ctx, org, wage, (name) => name === person || (name === null && !close))) return accept(null);
+  if (allowed(org, wage, (name) => name === person || (name === null && !close))) return accept(null);
   return refuse('RULE_VIOLATION', `the owners have not allowed the wage of ${job.job_id} for you`, { rule: 'org.self_dealing' });
 }

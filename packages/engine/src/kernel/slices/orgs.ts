@@ -7,7 +7,8 @@ export interface Org {
   name: string;
   kind: OrgKind;
   acc: string;
-  status: 'active' | 'liquidating';
+  /** `liquidating`: it only ends what it began. `closed`: nothing is left but the record. */
+  status: 'active' | 'liquidating' | 'closed';
   manager: string | null;
   /** Holder (a person or the town) -> number of shares. No zero entries. */
   shares: Record<string, number>;
@@ -23,10 +24,19 @@ export interface Org {
   approvals: WageApproval[];
   /** Uptime at the last act of the manager. Absent managers are found with it. */
   manager_seen_ms: number;
+  /** The manager has resigned and stops at the next change of day. */
+  leaves: boolean;
+  /** The town was told that the manager does not act. */
+  away: boolean;
   /** After a dismissal was voted down: no new vote about this manager until that day. */
   dismissal_rest: { manager: string; until_day: number } | null;
   /** First day of having neither stock nor money, without a break until now; null = it has some. */
   broke_since_day: number | null;
+  /**
+   * What one share was worth on days before, for the lowest price of new shares: only the days that no
+   * later day reached, so the first one is the highest of the time they are kept.
+   */
+  peaks: { day: number; price: bigint }[];
 }
 
 /** A yes of the owners: up to this wage per hour, for one person or, with null, for anybody who is not close to the manager. */
@@ -52,7 +62,8 @@ export type Motion =
   | { topic: 'pay_cap'; amount: bigint }
   /** Becomes a `WageApproval` when it passes. */
   | { topic: 'approve_interest'; person: string | null; hourly_wage: bigint }
-  | { topic: 'issue_shares'; holder: string; shares: number; price: bigint }
+  /** Anybody may ask for the new shares during `hours` of uptime after the yes. */
+  | { topic: 'issue_shares'; shares: number; price: bigint; hours: number }
   | { topic: 'liquidate' };
 
 export interface Meeting {
@@ -73,11 +84,51 @@ export interface Meeting {
   reopened: number;
 }
 
+/** A motion of owners who do not have a tenth of the shares yet. */
+export interface Petition {
+  /** `bill_…`: the meeting takes it over. */
+  id: string;
+  org_id: string;
+  motion: Motion;
+  /** The first one wrote it. */
+  backers: string[];
+  day: number;
+}
+
+/** Shares offered to one person, for `price` in all. 0 = a gift. */
+export interface ShareOffer {
+  org_id: string;
+  from: string;
+  to: string;
+  shares: number;
+  price: bigint;
+  day: number;
+}
+
+/** New shares that a meeting has allowed, until everybody who asked for some gets them. */
+export interface ShareIssue {
+  /** That of the meeting. */
+  id: string;
+  org_id: string;
+  shares: number;
+  price: bigint;
+  /** Owners when it opened: they come first, each up to the part they had. */
+  roll: Record<string, number>;
+  /** Person -> what it asks for, and the money on hold for it. */
+  claims: Record<string, { shares: number; hold: string }>;
+  /** Number of the planned `org.deadline`. */
+  deadline_no: number;
+}
+
 export interface OrgsSlice {
   orgs: Record<string, Org>;
   /** Open meetings only. */
   meetings: Record<string, Meeting>;
+  petitions: Record<string, Petition>;
+  /** `<business>:<from>:<to>` -> the offer. */
+  offers: Record<string, ShareOffer>;
+  issues: Record<string, ShareIssue>;
   /** Of the last 90 days, oldest first. */
   transfers: ShareTransfer[];
 }
-export const emptyOrgs = (): OrgsSlice => ({ orgs: {}, meetings: {}, transfers: [] });
+export const emptyOrgs = (): OrgsSlice => ({ orgs: {}, meetings: {}, petitions: {}, offers: {}, issues: {}, transfers: [] });

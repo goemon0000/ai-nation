@@ -29,6 +29,7 @@ import { managerSeen, tellOfManagerTrades } from '../state/orgs.ts';
 import { recordActual } from '../state/plans.ts';
 import { grantRation, recordBreadSold, recordUnfilled } from '../state/relief.ts';
 import { actFor, type Acting } from './shared/authority.ts';
+import { orgsDay } from './shared/orgs.ts';
 import { importLeft, townFunds } from './shared/relief.ts';
 import { stores } from './shared/stores.ts';
 
@@ -288,7 +289,10 @@ const marketsOf = (ctx: ReadCtx, ids: readonly string[]): OrderMarket[] =>
 export const marketFlow: Flow = {
   name: 'market',
   occurrences: {
-    'day.stats': closeDay,
+    'day.stats': (ctx) => {
+      closeDay(ctx);
+      orgsDay(ctx);
+    },
     'peddler.refill': refillPeddler,
     'market.apply_changes': applyChanges,
     'market.batch': (ctx, occ) => {

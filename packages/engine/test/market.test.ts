@@ -36,6 +36,7 @@ const bakery: StateModule<'orgs'> = {
     },
   },
   derive: () => null,
+  refs: { 'org.deadline': () => false },
   invariants: () => [],
 };
 const Any = Type.Record(Type.String(), Type.Unknown());

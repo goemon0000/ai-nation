@@ -20,7 +20,6 @@ interface Seat {
   org?: string;
   manager?: number | null;
   cap?: number | null;
-  status?: 'active' | 'liquidating';
   /** [人（null はだれでも）, 時間給, 最後の日] */
   approvals?: [number | null, number, number][];
   /** [出した人, 受けた人, 日] */
@@ -39,11 +38,10 @@ const tester: Flow = {
 };
 const parts = engineParts();
 const placed = (own: any, event: any): void => {
-  const { org = FARM, manager, cap, status, approvals, transfers } = structuredClone(event.data) as Seat;
+  const { org = FARM, manager, cap, approvals, transfers } = structuredClone(event.data) as Seat;
   const o = own.orgs[org as string];
   if (manager !== undefined) o.manager = manager && per(manager);
   if (cap !== undefined) o.manager_pay_cap = cap && BigInt(cap);
-  if (status) o.status = status;
   if (approvals) o.approvals = approvals.map(([n, wage, until_day]) => ({ person: n && per(n), hourly_wage: BigInt(wage), until_day }));
   for (const [from, to, day] of transfers ?? []) own.transfers.push({ org_id: org, from: per(from), to: per(to), day });
 };
@@ -137,10 +135,6 @@ describe('事業体の名での売買', () => {
     const r = go(s.advance(at(0, 2)));
     expect(said(r).map((x) => x === 'ok')).toEqual([true, false, false, false]);
     expect(orders(r).map((o) => [o.limit, o.left])).toEqual([[150n, 10]]);
-  });
-
-  it('清算中の事業体は、新しい注文を出さない', () => {
-    expect(ask(new Town({ status: 'liquidating' }).sell(1, FARM).sell(2, FARM))).toEqual(['INVALID_STATE', 'FORBIDDEN']);
   });
 });
 

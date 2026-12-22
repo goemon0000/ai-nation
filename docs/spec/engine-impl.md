@@ -56,7 +56,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 
 - 処理 = `{payload, budget: 'action'|'speech', cost?, afterLimit?, check(ctx, cmd), run(ctx, checked, cmd)}`。`check` の間の `emit` は例外。
 - `payload` の検査は kernel（`SCHEMA_INVALID`）、処理が無ければ `UNKNOWN_TYPE`。どちらも 1 回と数える。
-- `cost` の既定は 1。0 は行動に数えない（議会の採決だけ。authority.md §8）。断った時は 0 の物も 1 を引く。
+- `cost` の既定は 1。0 は行動に数えない（議会の採決と総会の投票だけ。authority.md §8）。断った時は 0 の物も 1 を引く。
 - `afterLimit` は使い切った後も 1 件 1 回だけ受ける物の鍵を返す。使った鍵は quota に記録し、`day.quota` で空にする。**断った時は鍵を使わない**（直してもう一度出せる）。
 - 結果の `events` には、その人に見えるイベントの番号だけを入れる。
 - コマンドの中の抽選の段階は `command:<input_no>`。入力の番号は再生でも同じなので、同じ結果になる。
@@ -79,13 +79,13 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 |---|---|---|
 | `people` | `createPerson`・`createBinding`・`setMealTime`・`ate`・`missedMeal`・`changeHunger`（済） | genesis・needs |
 | `social` | `updateSocial`（関係と約束を、変わった人の分まとめて） | persons |
-| `land` | `rollWeather`・`announceForecast`・`leaseParcel`・`sow`・`tend`・`harvest` | farming・labor |
+| `land` | `rollWeather`・`announceForecast`・`leaseParcel`（作っている作物も一緒に渡る）・`sow`・`tend`・`harvest` | farming・labor |
 | `market` | `placeOrder`・`requestChange`・`applyChanges`・`clearBatch`・`closeOrders`・`shrinkOrders`・`closeDay`・`refillPeddler`・`setRelease`・`sellable`・`breadOnSale`・`eatOnSale`・`serveOrder` | market・plans・spoilage・needs |
-| `labor` | `openJob`・`closeJob`・`setApplications`・`hire`・`planShift`・`cutShift`・`dropShift`・`startShift`・`endShift`・`payWage`・`giveNotice`・`endContract`・`setCapacity`・`tellUnmatched` | labor・plans |
-| `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:spoil` へ。状態は変えない）・`retireLots`（誰も持たないロットを畳む。状態は変えない） | labor・spoilage |
+| `labor` | `openJob`・`closeJob`・`setApplications`・`hire`・`planShift`・`cutShift`・`dropShift`・`startShift`・`endShift`・`payWage`・`giveNotice`・`endContract`・`setCapacity`・`tellUnmatched`・`settleUnpaid`（未払い賃金を 1 件払い、払えない分は消す。古い順に呼ぶのは流れ） | labor・plans |
+| `production` | `addFacility`・`moveFacility`（閉じた事業体の設備を町へ）・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:spoil` へ。状態は変えない）・`retireLots`（誰も持たないロットを畳む。状態は変えない） | labor・spoilage |
 | `plans` | `setPlan`・`cancelPlan`・`startPlan`・`openDay`・`endPlan`・`noticeExpiry`・`skipStep`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`expireTask`・`dropTasks` | plans・market・labor |
 | `relief` | `openReliefDay`・`grantRation`・`recordShortfall`・`useRation`・`returnRations`・`repayAdvance`（立替を分配の支払い元から町へ返す）・`closeReliefDay`・`recordTransfer`・`dropTransfers`・`recordUnfilled`・`recordBreadSold`・`reliefCount` | needs・market・orgs |
-| `orgs` | `foundOrg`・`endowOrg`（初期の資金・財・持分。創設だけ。公開しないので `foundOrg` と別のイベント。同じ取引で続けて呼ぶ）（ここまで済）・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
+| `orgs` | `foundOrg`・`endowOrg`（初期の資金・財・持分。創設だけ。公開しないので `foundOrg` と別のイベント。同じ取引で続けて呼ぶ）・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen`・`dissolveOrg`・`sellStock`（済）。流れが共に使う手順は `flows/shared/orgs.ts`: `openElection`・`payOwners`・`unitPrice`・`orgsDay`（`day.stats` で `closeDay` の後に呼ぶ） | orgs・genesis・market |
 | `gov` | `foundTown`（済）・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen`・`askSpeaker`（同数の時に議長の期限を置く）・`collectRent`（1 人分の地代。足りなければ有るだけ） | gov・genesis |
 | `mail` | `sendMail`・`acceptMail`・`rejectMail`・`settleMail`・`returnMail` | mail |
 
@@ -117,7 +117,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `production` | 進行中の生産の勤務が在り、設備の今日の量が 1 日の上限以下 |
 | `plans` | 閉じたタスクに予定が残らない。手順の名前が `isStepName` に合う |
 | `relief` | `imported` = 緊急輸入で受けた人の数。`transfers` は 90 日分まで。`eligible`・`unfilled`・`sold` は ID 順で重複なし、`unfilled` は他の 2 つと重ならない。`recent` は 7 日まで、最後は前日の人数 |
-| `orgs` | 持分のある人が 1 人以上。持分と分配の名簿の口数は 1 以上の整数で、持ち主は在る人物か町。E3 で足す: 総会の票は名簿の人だけ、除かれた人は入れない |
+| `orgs` | 持分のある人が 1 人以上。持分と分配の名簿の口数は 1 以上の整数で、持ち主は在る人物か町。総会の票は名簿の人だけで、除かれた人は入れない。総会と増資の期限の予定が在る。発議の賛同者は 1 人以上で重複なし。譲渡の申し出は 1 口以上・0 以上の値。申込の予約は口数 × 値。経営者の居ない事業体に辞任と不在が残らない。`peaks` は日が増え、値が減る。営業していない事業体に総会・発議・申し出・増資が残らない |
 | `gov` | 町と法は両方在るか両方無い。新規参加の基金の予約が町の口座に在る。町長は町議を兼ねない。議長は町議。議席は重ならない。票は除斥されていない町議だけで、審議中は無い。予算のある施策の予約は町の口座に、正しい用途で在る（最後の 1 まで使った予約は台帳から消えるので、無いのは誤りにしない） |
 
 ## 11. 走査の検査

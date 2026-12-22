@@ -79,6 +79,14 @@ describe('the first town', () => {
     }
   });
 
+  it('asks the owners of each business at once who shall manage it', () => {
+    const { meetings } = founded().rt.state.orgs;
+    const roll = Object.fromEntries(Array.from({ length: N }, (_, i) => [per(i + 1), 10]));
+    expect(Object.values(meetings)).toMatchObject(
+      [FARM, BAKERY, QUARRY].map((org_id) => ({ org_id, motion: { topic: 'elect_manager', candidates: [] }, roll, votes: {}, reopened: 0 })),
+    );
+  });
+
   it('has land for the farm, two free parcels, an oven and a quarry', () => {
     const { land, production } = founded().rt.state;
     expect(Object.values(land.parcels).map((p) => p.holder)).toEqual([...Array(10).fill(FARM), null, null]);

@@ -5,12 +5,13 @@ import type { ReadCtx } from '../../kernel/module.ts';
 import type { Org } from '../../kernel/slices/orgs.ts';
 
 /**
- * Money and stock, also what is on hold, less the wages still owed. Stock at the base price: a price of
- * the market could be pushed up. Buildings and land count nothing.
+ * Money and stock, also what is on hold, less the wages still owed. For the relief, stock at the base
+ * price: a price of the market could be pushed. For everything else the caller gives the reference
+ * price. Buildings and land count nothing.
  */
-export function worthOf(ctx: ReadCtx, org: Readonly<Org>): bigint {
+export function worthOf(ctx: ReadCtx, org: Readonly<Org>, priceOf?: (good: GoodId) => bigint): bigint {
   const base = Object.entries(ctx.rules.economy.prices.base) as [GoodId, bigint][];
-  const stock = base.reduce((sum, [good, price]) => sum + price * BigInt(amtToQty(ctx.ledger.goodBalance(org.acc, good))), 0n);
+  const stock = base.reduce((sum, [good, price]) => sum + (priceOf?.(good) ?? price) * BigInt(amtToQty(ctx.ledger.goodBalance(org.acc, good))), 0n);
   const owed = Object.values(ctx.state.labor.unpaid).reduce((sum, u) => (u.employer === org.id ? sum + u.amount : sum), 0n);
   return netWorth(ctx.ledger.balance(org.acc, NAT), stock, owed);
 }

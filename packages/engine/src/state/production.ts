@@ -17,6 +17,7 @@ const END_RANK = 2;
 const END_GROUP = 52;
 
 type FacilityAdded = Omit<Facility, 'today' | 'today_qty' | 'work_acc'>;
+interface FacilityMoved { id: string; owner: string }
 type RunStarted = Run;
 interface RunFinished { shift_id: string; owner: string; facility_id: string; recipe: Recipe; day: number; qty: number; made: number; asset: string; work_acc: number }
 type ConstructionStarted = Omit<Construction, 'slots_done' | 'no'>;
@@ -48,6 +49,10 @@ export const production: StateModule<'production'> = {
   slice: 'production',
   appliers: {
     'facility.added@1': (own, event) => addFacilityTo(own, data<FacilityAdded>(event)),
+    'facility.moved@1': (own, event) => {
+      const { id, owner } = data<FacilityMoved>(event);
+      find(own.facilities, id).owner = owner;
+    },
     'run.started@1': (own, event) => {
       const { shift_id, owner, facility_id, recipe, qty, input_holds, day, origin } = data<RunStarted>(event);
       addNew(own.runs, shift_id, {
@@ -172,6 +177,11 @@ export function addFacility(ctx: Ctx, owner: string, kind: FacilityKind): string
     alloc: [id],
   });
   return id;
+}
+
+/** The equipment gets another owner. Nobody may be working with it. */
+export function moveFacility(ctx: Ctx, id: string, owner: string): void {
+  ctx.emit({ type: 'facility.moved@1', visibility: insideOf(ctx, owner), data: { id, owner } satisfies FacilityMoved });
 }
 
 /** Wheat that was given for bread only goes first, then the other. */

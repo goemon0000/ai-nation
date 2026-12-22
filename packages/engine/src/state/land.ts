@@ -48,9 +48,10 @@ export const land: StateModule<'land'> = {
     'weather.forecast@1': () => {},
     'land.leased@1': (own, event) => {
       const { parcel_id: id, holder } = data<Leased>(event);
-      const p = own.parcels[id];
-      if (p?.crop) throw new Error(`${id} has a crop of ${p.holder}`);
-      own.parcels[id] = { id, holder, crop: null, seed_hold: null };
+      // What grows goes with the land.
+      const crop = own.parcels[id]?.crop ?? null;
+      if (crop && holder === null) throw new Error(`${id} has a crop`);
+      own.parcels[id] = { id, holder, crop, seed_hold: null };
     },
     'crop.sown@1': (own, event) => {
       const { parcel_id, day, sched } = data<Sown>(event);
@@ -145,7 +146,7 @@ export function announceForecast(ctx: Ctx, forecast: Forecast): void {
 
 /**
  * `holder` rents the parcel from now on; null = it goes back to the town. Without a parcel: a new
- * one. Seed kept by the last holder is theirs again. Returns the parcel.
+ * one. A crop goes with the land; seed kept by the last holder is theirs again. Returns the parcel.
  */
 export function leaseParcel(ctx: Ctx, parcel: string | null, holder: string | null): string {
   const p = parcel === null ? null : parcelOf(ctx.state.land, parcel);

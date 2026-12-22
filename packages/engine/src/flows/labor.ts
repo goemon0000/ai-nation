@@ -189,7 +189,6 @@ function checkOffer(ctx: ReadCtx, { person_id, payload: p }: Command<Static<type
   const org = ctx.state.orgs.orgs[employer];
   if (employer !== person_id && !org && town?.id !== employer) return refuse('NOT_FOUND', `no employer ${employer}`);
   if (speaksFor(ctx.state, employer) !== person_id) return refuse('FORBIDDEN', `not the one who decides for ${employer}`);
-  if (org && org.status !== 'active') return refuse('INVALID_STATE', `${employer} is being closed`);
 
   let { work, hourly_wage } = p;
   let payer = ctx.ledger.accountOf(employer);

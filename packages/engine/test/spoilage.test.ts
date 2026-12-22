@@ -27,6 +27,7 @@ const orgs: StateModule<'orgs'> = {
     },
   },
   derive: () => null,
+  refs: { 'org.deadline': () => false },
   invariants: () => [],
 };
 const noted = (ctx: Ctx, ledger: LedgerOp[], more: object = {}): void =>

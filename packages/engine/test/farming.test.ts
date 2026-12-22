@@ -191,7 +191,13 @@ describe('land', () => {
     expect(s.do(['lease', par(1), null]).run().state.land.parcels[par(1)]?.holder).toBeNull();
   });
 
-  it('cannot change hands with a crop, and needs a holder with an account', () => {
+  it('takes its crop to the next holder, who gets the harvest', () => {
+    const r = farm(15, [{ goods: {} }]).do(['sow', par(1), 0], ['lease', par(1), per(2)]).advance(at(29, 20)).run();
+    expect(of(r.events, 'crop.harvested@1').map((e) => e.visibility)).toEqual([`self:${per(2)}`]);
+    expect(r.state.land.parcels[par(1)]?.holder).toBe(per(2));
+  });
+
+  it('needs a holder while it has a crop, and a holder with an account', () => {
     const doing = (...steps: Step[]) => () => farm().do(...steps).run();
     expect(doing(['sow', par(1), 0], ['lease', par(1), null])).toThrow('has a crop');
     expect(doing(['lease', null, 'org_90001'])).toThrow('has no account');
