@@ -11,7 +11,7 @@
 | 0.4 | 仕様: 最初の町の経済 | [spec/economy-first-town.md](spec/economy-first-town.md)（財・レシピ・市場・需要・安定化装置・初期資産） | 0.2.7（Codex の点検 3 回。救済の細則 §4.1 まで。全員不在 360 日の粗い試算 [research/2026-12-21-absent360.md](research/2026-12-21-absent360.md)）。事業体は [spec/organizations.md](spec/organizations.md) 0.1.2 草案（Codex 点検済み） |
 | 0.5 | 仕様: 権限・公開範囲 | [spec/authority.md](spec/authority.md)（役職と権能・町議会・選挙・専決処分・公開範囲・不在） | 0.1.1 草案（Codex 点検済み） |
 | 0.6 | core パッケージ | ID・金額（bigint）・時計・PRNG・イベント型・状態ハッシュ | 済（契約の JSON Schema 17 件は `npm run gen:contracts` で作り、`check` が差分を見る。試験 44 件）。経済の純関数 packages/rules も済・試験 96 件 |
-| 0.6b | 研究の取り込みと人の数字 | 6 分野の研究 [research/2026-12-22-lit-*.md](research/README.md) → 人の仕様（体・技能・人格・満足・関係のうち、エンジンが数字で持つ物）→ rules に初期の実装（ADR-0011 の 25） | 調査 6 本・仕様の草案（[human-model](spec/human-model.md)・[observation](spec/observation.md)）まで済。経済への入れ方は [economy-0.3-plan](spec/economy-0.3-plan.md)。残り: 体・環境・AI 社会の照合、純関数 |
+| 0.6b | 研究の取り込みと人の数字 | 6 分野の研究 [research/2026-12-22-lit-*.md](research/README.md) → 人の仕様（体・技能・人格・満足・関係のうち、エンジンが数字で持つ物）→ rules に初期の実装（ADR-0011 の 25） | 調査 6 本・仕様の草案（[human-model](spec/human-model.md)・[observation](spec/observation.md)）まで済。経済への入れ方は [economy-0.3-plan](spec/economy-0.3-plan.md)。調査の照合と Codex の点検の反映も済。残り: 純関数（[human-model-impl](spec/human-model-impl.md)） |
 | 0.7 | 台帳・在庫 | 複式台帳、予約、決済、保存則の検査 | 済（packages/ledger、試験 79 件。古いロットの片付けは E1） |
 | 0.8 | イベントストア | node:sqlite、追記・スナップショット・復元・途中停止からの再開。区画ごとのログ（ADR-0013）。区間の圧縮と退避（[収容の見積もり](research/2026-12-21-capacity-estimate.md)） | 済（packages/store、試験 40 件。強制終了からの復元を含む。1 確定 約 5 ms（毎秒 約 190 回）なので、5 万人の段では受付と確定をまとめて書く口を足す。定型イベントの集約は engine 側） |
 | 0.9 | エンジン | コマンド受付・重複防止・行動の上限・定時の処理・板寄せ・継続計画の実行。1 プロセスで複数の区画と便（試験は 2 区画以上） | 未 |
