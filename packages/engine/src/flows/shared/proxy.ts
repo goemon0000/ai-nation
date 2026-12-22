@@ -103,11 +103,20 @@ function hiredSlots(ctx: ReadCtx, employer: string, work: Making): number {
 const equipment = (ctx: ReadCtx, owner: string, recipe: Recipe) =>
   Object.values(ctx.state.production.facilities).filter((f) => f.owner === owner && f.kind === (recipe === 'quarry' ? 'quarry' : 'oven'));
 
-/** Units that the substitute still lets come out on the day: bread for the town, stone for the peddler. */
+/**
+ * Units that the substitute still lets come out on the day: stone for the peddler, bread for the town. Of
+ * bread it wants one day in the store tonight, no more: what lies there longer is sold old, and is lost
+ * before it is eaten. The day's own baking and sales do not move that goal.
+ */
 export function proxyLeftToMake(ctx: ReadCtx, owner: string, recipe: Recipe, day: number): number {
   const goal = recipe === 'quarry' ? ctx.rules.economy.merchant.export_cap_per_day.material : breadOfDay(ctx);
   const made = equipment(ctx, owner, recipe).reduce((sum, f) => sum + f.cap_per_day - roomOf(f, day), 0);
-  return Math.max(0, goal - made);
+  const left = Math.max(0, goal - made);
+  const acc = ctx.ledger.accountOf(owner);
+  if (recipe === 'quarry' || acc === undefined) return left;
+  const inOven = Object.values(ctx.state.production.runs).filter((r) => r.owner === owner && r.recipe === recipe).reduce((sum, r) => sum + r.qty, 0);
+  const had = stockOf(ctx, acc, 'bread') + inOven + doneOn(ctx, { owner, step: 'sell:bread', day });
+  return Math.max(0, Math.min(left, 2 * goal - had));
 }
 
 const emptyParcels = (ctx: ReadCtx, owner: string) => Object.values(ctx.state.land.parcels).filter((p) => p.holder === owner && !p.crop);

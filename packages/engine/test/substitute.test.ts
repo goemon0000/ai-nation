@@ -198,6 +198,21 @@ describe('事業体の求人', () => {
     expect(at1(['cap', BAKERY, 20])).toBe(20);
   });
 
+  it('売れ残りがあれば、今夜 1 日分が残る所までしか焼かない', () => {
+    const at1 = (bread: number) => slots(go(new Town(['clear']).advance(at(0, 23)).do(['set', BAKERY, 'wheat', 100], ['set', BAKERY, 'bread', bread]), at(1, 0)), BAKERY);
+    expect([0, PEOPLE, PEOPLE + 1, 2 * PEOPLE - 1, 2 * PEOPLE, 3 * PEOPLE].map(at1)).toEqual([PEOPLE, PEOPLE, PEOPLE - 1, 1, 0, 0]);
+  });
+
+  it('焼いている間も、売れた後も、その日に焼く数は変わらない', () => {
+    for (const extra of [0, 10]) {
+      const w = new Town().advance(at(0, 23)).do(['set', BAKERY, 'wheat', 100], ['set', BAKERY, 'bread', PEOPLE + extra], ...noBread);
+      for (let minute = at(1, 0, 20); minute < at(1, 12); minute += 30) w.advance(minute).do(['proxy', BAKERY]);
+      const r = go(w, at(1, 23));
+      expect(did(r, BAKERY, 'sell:bread', 1)).toBeGreaterThan(0);
+      expect([extra, did(r, BAKERY, 'produce:bake_bread', 1)]).toEqual([extra, PEOPLE - extra]);
+    }
+  }, 60_000);
+
   it('最低賃金が高ければ、それを払う', () => {
     const r = go(new Town(['enact', 'minimum_hourly_wage', '120', 1]), at(1, 0));
     expect(new Set(jobs(r, QUARRY).map((o) => o.job.hourly_wage))).toEqual(new Set([120n]));
@@ -414,7 +429,7 @@ describe('計画と代行', () => {
       .advance(at(0, 5))
       .plan(BOSS, { owner: BAKERY, steps: [...WHOLE, offer('bake', { start_minute: 1200 })], guards: [POOR('9000')] })
       .advance(at(0, 23, 59))
-      .do(['set', BAKERY, 'NAT', 25_000], ['set', BAKERY, 'bread', 40], ...noBread)
+      .do(['set', BAKERY, 'NAT', 25_000], ['set', BAKERY, 'bread', PEOPLE], ...noBread)
       .advance(at(1, 5, 30))
       .do(['set', BAKERY, 'NAT', 6_000]);
 
@@ -621,6 +636,15 @@ describe('既定の応募', () => {
 });
 
 describe('町の全体', () => {
+  it('パンが 1 度売れ残っても、数日で 1 日分だけの店に戻る', () => {
+    const w = new Town().advance(at(0, 23)).do(['set', BAKERY, 'bread', 2 * PEOPLE]);
+    for (let day = 1; day <= 8; day++) w.advance(at(day, 0, 5)).do(['set', BAKERY, 'wheat', 100], ...everybody.map((n) => ['set', per(n), 'NAT', 2000]));
+    const r = go(w, at(9, 0, 5));
+    // 古い物から売るので、もう 1 日分が残ったままだと、買うパンはいつも前の日の物で、その夜に傷む（残りは 60 のまま動かない）
+    expect(has(r, 'bread', BAKERY)).toBeGreaterThanOrEqual(PEOPLE);
+    expect(has(r, 'bread', BAKERY)).toBeLessThan(PEOPLE + 5);
+  }, 60_000);
+
   it('1 つの季節: 農作業は収穫の前に終わり、収穫の後に小麦が売りに出る', () => {
     const w = new Town();
     for (let day = 1; day <= 30; day++) w.advance(at(day, 0));
