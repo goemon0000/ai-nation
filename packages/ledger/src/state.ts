@@ -25,7 +25,7 @@ export const NAT_EXTERNAL_ACCOUNTS: readonly string[] = [EXT.issue, EXT.clearing
  * Purposes whose holds may have children. Such a hold stays when nothing is left of it, until it
  * is closed or used up completely (ADR-0014 §5).
  */
-export const PARENT_PURPOSES: readonly string[] = ['public_works', 'food_subsidy', 'relief_reserve'];
+export const PARENT_PURPOSES: readonly string[] = ['public_works', 'food_subsidy', 'relief_reserve', 'reserve_purchase'];
 
 export interface Account {
   readonly kind: AccountKind;

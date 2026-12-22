@@ -22,8 +22,9 @@ import {
   startProgramme,
   type BillOutcome,
 } from '../state/gov.ts';
-import { medianOf } from './shared/authority.ts';
+import { usualWage } from './shared/authority.ts';
 import { townFunds } from './shared/relief.ts';
+import { CARE_WORK } from './shared/town.ts';
 
 // Numbers of authority.md §4.1 and §4.2. The rules do not have them yet.
 const HOUR_MS = 3_600_000;
@@ -38,8 +39,6 @@ const SPEAKER_MS = 24 * HOUR_MS;
 const MAX_DEBATED = 2;
 /** Game days until the same may be proposed again after it was voted down. */
 const REST_DAYS = 10;
-/** Work of the default works while the town builds nothing. It is paid and makes nothing. */
-const CARE_WORK = 'land_care';
 
 const exact = { additionalProperties: false };
 const Day = Type.Integer({ minimum: 0 });
@@ -320,7 +319,7 @@ function closeWorks(ctx: Ctx): void {
 
 /** Works for the next season when the council has voted none, so that taxes go back to the people (economy §10). */
 function defaultWorks(ctx: Ctx): void {
-  const { town, programmes, values } = ctx.state.gov;
+  const { town, programmes } = ctx.state.gov;
   if (!town) return;
   const from_day = nextSeason(today(ctx));
   const until_day = from_day + DAYS_PER_SEASON - 1;
@@ -332,9 +331,7 @@ function defaultWorks(ctx: Ctx): void {
   );
   if (total === 0n) return;
   const builds = Object.values(ctx.state.production.constructions).some((c) => c.owner === town.id);
-  const median = medianOf(ctx)();
-  const minimum = values?.minimum_hourly_wage ?? 0n;
-  const body: ProgrammeBody = { kind: 'public_works', work: builds ? 'construct' : CARE_WORK, hourly_wage: median > minimum ? median : minimum };
+  const body: ProgrammeBody = { kind: 'public_works', work: builds ? 'construct' : CARE_WORK, hourly_wage: usualWage(ctx) };
   startProgramme(ctx, town, { body, by: 'default', bill_id: null, from_day, until_day }, total);
 }
 

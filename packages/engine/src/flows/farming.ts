@@ -5,7 +5,7 @@ import { qtyToAmt } from '@ai-nation/ledger';
 import { drawYearWeather, forecast, harvestYield, storeWithinCapacity, type YearWeather } from '@ai-nation/rules';
 import type { Flow } from '../kernel/module.ts';
 import { announceForecast, harvest, rollWeather } from '../state/land.ts';
-import { stores } from './shared/stores.ts';
+import { harvestStores } from './shared/stores.ts';
 
 /** Null in winter: nothing grows. */
 function coefOf(weather: Readonly<YearWeather> | null, season: string): number | null {
@@ -30,7 +30,7 @@ export const farming: Flow = {
       const coef_bp = coefOf(ctx.state.land.weather, calendarOf(sown_day).season);
       if (coef_bp === null) throw new Error(`${id} was sown in winter`);
       const { kg } = harvestYield(coef_bp, tended_slots, ctx.rules.economy);
-      const { stock, capacity } = stores(ctx, parcel.holder);
+      const { stock, capacity } = harvestStores(ctx, parcel.holder);
       const { stored, lost } = storeWithinCapacity(stock, kg, capacity);
       const acc = ctx.ledger.accountOf(parcel.holder);
       const free = acc === undefined ? 0n : ctx.ledger.available(acc, 'wheat');

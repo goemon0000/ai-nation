@@ -99,6 +99,12 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - **経営者と事業体が同じ板寄せで約定した**ことは、`market.*` の約定の流れが `tellOfManagerTrades`（`state/orgs.ts`）で出資者に知らせる（`org.manager_traded`。数は出さない）。
 - 町が使える額は `townFunds(ctx, town, freed?)`（`flows/shared/relief.ts`）。`freed` は同じ取引でこれから放す予約の額。議会が決めた放出は `votedRelease` が合計し、`decideRelease` が使う。
 - 売上税は `clearBatch` が約定と同じイベントで動かす。`market.settled` の `tax` は売り手ごと、`market.filled` の `tax` は本人の分。無い時は書かない。
+- **町の代行**は `flows/shared/town.ts` の `townDay`。`plan.open` から毎日 1 度呼び、救済用のパンの買い、救済の不足の議題、施策の執行、暫定事業をこの順に行う。出来た物は `finishRun` の後に `sellMade` が売りに出す。
+- `placeOrder` の `parent` は、代金を払う予算の予約。口座の空きでなく、その予約の残りを見る。
+- 公共事業の求人は、その日の 1 日分から、同じ予算の求人と勤務を引いた枠だけ出す。まだ予約の無い賃金は予算の残りからも引く。
+- 救済用のパンの買いは、今日の緊急輸入に要る額を残してから出す。予約した額は救済の積立の一部と数える（`townFunds`）。
+- `gov.agenda_noted` は知らせるだけで、議案は作らない。
+- 蔵の空きは `stores`、収穫の時だけ `harvestStores`（`flows/shared/stores.ts`）。町の収穫は民間の蔵の空きも使い、町の蔵を超えた分は民間の場所を取る。
 - 総会の議題も町の議案も ID は `bill_…`。
 - 計画の動きは `flows/shared/plans.ts`（`trade`・`originOf`・`leftToMake`・`isStopped`・`hearLaws`）。
 - `openDay` が `actual` を `past7` へ移す。`actual` に残るのは今日の分と、遅れて来た分だけ。

@@ -43,6 +43,13 @@ export function medianOf(ctx: ReadCtx): () => bigint {
   return () => (median ??= medianWage(paidWork(ctx.state), ctx.rules.economy));
 }
 
+/** What the town pays when nobody has set a wage: the usual one, and at least the lawful one. */
+export function usualWage(ctx: ReadCtx): bigint {
+  const median = medianOf(ctx)();
+  const minimum = ctx.state.gov.values?.minimum_hourly_wage ?? 0n;
+  return median > minimum ? median : minimum;
+}
+
 /** The change of day drops the approvals that are over. */
 const allowed = (org: Readonly<Org>, wage: bigint, who: (person: string | null) => boolean): boolean =>
   org.approvals.some((a) => a.hourly_wage >= wage && who(a.person));

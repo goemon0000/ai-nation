@@ -1,7 +1,7 @@
 // Relief of the town (economy §4.1): who is in need, what the town can pay, who gets the bread.
 import { compareId, tiebreakKey, toGameTime } from '@ai-nation/core';
 import { amtToQty, NAT } from '@ai-nation/ledger';
-import { assessRelief, bakeryWheatTarget, planRelief, reliefReserve, splitTownFunds, wheatReleaseQty, type ReliefPlan, type TownFunds } from '@ai-nation/rules';
+import { assessRelief, bakeryWheatTarget, planRelief, reliefReserve, splitTownFunds, subFloor0, wheatReleaseQty, type ReliefPlan, type TownFunds } from '@ai-nation/rules';
 import type { Ctx, ReadCtx } from '../../kernel/module.ts';
 import type { Town } from '../../kernel/slices/gov.ts';
 import type { RationSource } from '../../kernel/slices/relief.ts';
@@ -9,11 +9,19 @@ import { refPrice, setRelease } from '../../state/market.ts';
 import { grantRation, reliefCount } from '../../state/relief.ts';
 import { holdingsOf, type Worths } from './holdings.ts';
 
+/** Origin of the order for the bread of tomorrow. */
+export const RELIEF_BREAD = 'relief:bread';
+
 /** Money of the town that is not on hold: what only relief may use, and the rest. `freed` = on hold, but about to be let go. */
 export function townFunds(ctx: ReadCtx, town: Readonly<Town>, freed = 0n): TownFunds {
   const cash = ctx.ledger.balance(town.acc, NAT);
   const { economy } = ctx.rules;
-  const reserve = reliefReserve(reliefCount(ctx), ctx.derived.people.ids.length, economy);
+  // What is on hold for relief bread is a part of the reserve that is already in use.
+  const spoken = Object.values(ctx.state.market.orders).reduce(
+    (sum, o) => sum + (o.owner === town.id && o.origin?.step === RELIEF_BREAD ? ctx.ledger.holdLeft(o.hold) : 0n),
+    0n,
+  );
+  const reserve = subFloor0(reliefReserve(reliefCount(ctx), ctx.derived.people.ids.length, economy), spoken);
   return splitTownFunds(cash, cash - ctx.ledger.available(town.acc, NAT) - freed, reserve);
 }
 

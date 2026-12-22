@@ -30,7 +30,7 @@ const TOWN_ID = 'gov_10001';
 const gov: StateModule<'gov'> = {
   slice: 'gov',
   refs: { 'gov.deadline': () => false },
-  appliers: { 'test.town@1': (own) => void (own.town = { id: TOWN_ID, name: 'Testville', acc: TOWN, newcomer_hold: null }) },
+  appliers: { 'test.town@1': (own) => void (own.town = { id: TOWN_ID, name: 'Testville', acc: TOWN, newcomer_hold: null }), 'gov.agenda_noted@1': () => {} },
   derive: () => null,
   invariants: () => [],
 };
@@ -307,7 +307,7 @@ describe('three days of relief', () => {
   const day = (n: number): Step[] => [['return'], ['close'], ['drop'], ['bread', TOWN, `bread:${n}`, 1], ['open', [per(2), per(3), per(4)]]];
   const give: Step[] = [['grant', per(2), 'town_stock'], ['grant', per(3), 'town_stock'], ['grant', per(3), IMPORT, byTown], ['short', per(4), ['town_funds']]];
   const steps = [
-    { at: 0, steps: [['town'], ['peddler'], ['pay', acc(1), TOWN, 1_000], ...day(0), ...give, ['transfer', per(3), 40]] },
+    { at: 0, steps: [['town'], ['peddler'], ['pay', acc(1), TOWN, 2_000], ...day(0), ...give, ['transfer', per(3), 40]] },
     { at: at(0, 12, 5), steps: [['use', per(3)], ['grant', per(1), IMPORT, byPerson]] },
     { at: at(1, 0), steps: [...day(1), ...give, ['use', per(2)]] },
     { at: at(2, 0), steps: [...day(2), ...give] },

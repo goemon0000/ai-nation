@@ -29,6 +29,7 @@ import {
 import { actFor, type Acting } from './shared/authority.ts';
 import { checkTerms, DayMinute, MAX_OPENINGS, nextBatch, Wish, wishOf, WorkName } from './shared/jobs.ts';
 import { ask, askedAbout, hearLaws, isStopped, openOrders, resolveTasks, seatedOwners, stockOf, todayOf, trade, trip } from './shared/plans.ts';
+import { townDay } from './shared/town.ts';
 
 const exact = { additionalProperties: false };
 const Good = Type.Union([Type.Literal('wheat'), Type.Literal('bread'), Type.Literal('material')]);
@@ -429,6 +430,7 @@ export const plans: Flow = {
       dropTasks(ctx, today);
       // Owners without a plan: the substitute plan fills this place (E3, wave 2).
       for (const owner of seatedOwners(ctx)) openPlan(ctx, owner, today);
+      townDay(ctx);
     },
     'guard.check': (ctx) => {
       for (const owner of seatedOwners(ctx)) {

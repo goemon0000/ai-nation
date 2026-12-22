@@ -88,6 +88,9 @@ interface LawApplied { law_id: string; change: AsText<LawChange> }
 interface ProgrammeStarted { programme: AsText<Programme>; amount: string }
 interface ProgrammeEnded { programme_id: string; reason: ProgrammeEnd; /** Money that is free again. */ left: string }
 interface RentPaid { holder: string; parcels: number; due: string; paid: string }
+interface SubsidyPaid { programme_id: string; person: string; amount: string }
+/** Something for the council to talk about; no bill by itself. */
+interface AgendaNoted { topic: 'relief_shortfall'; day: number; persons: number; reasons: string[] }
 
 /** `over` = its last day, `stopped` by a vote, `replaced` by works that were voted. */
 export type ProgrammeEnd = 'over' | 'stopped' | 'replaced';
@@ -193,6 +196,9 @@ export const gov: StateModule<'gov'> = {
     },
     // Moves money only.
     'gov.rent_paid@1': () => {},
+    'gov.subsidy_paid@1': () => {},
+    // Only tells.
+    'gov.agenda_noted@1': () => {},
   },
   derive: () => null,
   refs: { [DEADLINE]: (state, ref, no) => state.gov.bills[ref]?.deadline_no === no },
@@ -403,4 +409,19 @@ export function collectRent(ctx: Ctx, town: Readonly<Town>, holder: string, acc:
     data: { holder, parcels, due: `${due}`, paid: `${paid}` } satisfies RentPaid,
     ...(paid > 0n && { ledger: [{ op: 'post', asset: NAT, legs: [[acc, `-${paid}`], [town.acc, `${paid}`]] }] }),
   });
+}
+
+/** One person's part of a food subsidy for the day, out of its budget. */
+export function paySubsidy(ctx: Ctx, programme_id: string, hold: string, person: { id: string; acc: string }, amount: bigint): void {
+  ctx.emit({
+    type: 'gov.subsidy_paid@1',
+    visibility: scopeOf(person.id),
+    data: { programme_id, person: person.id, amount: `${amount}` } satisfies SubsidyPaid,
+    ledger: [{ op: 'use', hold, legs: [[person.acc, `${amount}`]] }],
+  });
+}
+
+/** Relief fell short on `day`: how many people got nothing, and why. */
+export function noteShortfall(ctx: Ctx, day: number, persons: number, reasons: string[]): void {
+  ctx.emit({ type: 'gov.agenda_noted@1', visibility: 'public', data: { topic: 'relief_shortfall', day, persons, reasons } satisfies AgendaNoted });
 }

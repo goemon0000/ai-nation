@@ -346,6 +346,8 @@ export interface OrderRequest {
   accept_no: number;
   by: By;
   origin: Origin | null;
+  /** The budget that a buyer pays out of, instead of the account. */
+  parent?: string;
 }
 export interface ChangeRequest {
   order_id: string;
@@ -407,17 +409,18 @@ export class MarketDraft {
         return refuse('RULE_VIOLATION', `you cannot buy and sell ${r.market} in the same auction`, { rule: 'market.one_side' });
       }
     }
+    const { qty, parent, ...rest } = r;
     const id = this.#ctx.peek('ord', this.#placed.length);
     const ops: LedgerOp[] = [];
     const holds: EntityId[] = [];
     const hold = (asset: string, amt: bigint): void => {
       const h = this.#nextHold();
       holds.push(h);
-      ops.push({ op: 'hold', id: h, acc: r.acc, asset, amt: `${amt}`, purpose: ORDER, ref: id });
+      ops.push({ op: 'hold', id: h, acc: r.acc, asset, amt: `${amt}`, purpose: ORDER, ref: id, ...(parent !== undefined && { parent }) });
     };
     if (r.side === 'buy') {
       const total = mulQty(r.limit, r.qty);
-      if (this.#ledger.available(r.acc, NAT) < total) return refuse('INSUFFICIENT_FUNDS', 'you do not have enough free money');
+      if ((parent === undefined ? this.#ledger.available(r.acc, NAT) : this.#ledger.holdLeft(parent)) < total) return refuse('INSUFFICIENT_FUNDS', 'you do not have enough free money');
       hold(NAT, total);
     } else {
       const lots = free(this.#ledger, r.acc, r.market);
@@ -433,7 +436,6 @@ export class MarketDraft {
       }
     }
     this.#ledger.apply(ops);
-    const { qty, ...rest } = r;
     const [first, ...more] = holds as [EntityId, ...EntityId[]];
     const order: Order = { id, ...rest, left: qty, hold: first, more_holds: more, accepted_at: now };
     this.#placed.push(order);

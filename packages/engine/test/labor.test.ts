@@ -391,7 +391,8 @@ describe('公共事業', () => {
   it('救済は今日の分だけ、割り当ては所得より先に見る', () => {
     // 2 と 3 が 1 人分の求人に応募する。`one` だけに事情があるとき、だれに決まるか
     const pick = (one: number, day: number, before: (s: Script, other: number) => void) => {
-      const s = works({ budget: '10000' });
+      // 町が自分で出す求人が混ざらないように、予算の 1 日分を 1 枠に足りなくする
+      const s = works({ budget: '10000', until: 999 });
       before(s, 5 - one);
       s.command(1, 'job.offer', body({ start_day: day })).command(2, 'job.apply', wish()).command(3, 'job.apply', wish());
       return of(go(s.advance(at(day, 3))), 'contract.made').at(-1).contract.person;

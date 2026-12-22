@@ -365,8 +365,25 @@ describe('stores', () => {
     expect(lost(full().do(['facility', per(2), 'oven'], ['facility', TOWN_ID]))).toEqual([[150, 150]]);
   });
 
+  it('of both sides take what the town harvests', () => {
+    const both = (theirs: number, own: number) =>
+      farm(15, [{ goods: { wheat: theirs } }]).do(['weather', 10_000], ['town'], ['give', acc(3), 'wheat', own], ['lease', null, TOWN_ID]);
+    // 種の 15 kg はまいた時に無くなる。1 人目の 15 kg は民間に残る
+    const town = (theirs: number, own: number) => lost(both(theirs - 15, own + 15).do(...grow(2)));
+    const others = (theirs: number, own: number) => lost(both(theirs, own).do(...grow(1)));
+    expect(town(1_000, 300)).toEqual([[150, 0]]);
+    expect(town(2_900, 300)).toEqual([[150, 50]]);
+    expect(town(2_800, 350)).toEqual([[150, 0]]);
+    expect(town(2_800, 400)).toEqual([[150, 50]]);
+    // 民間の蔵があふれていても、町の蔵の空きは使える
+    expect(town(3_500, 200)).toEqual([[150, 50]]);
+    // 町があふれた分は民間の場所を取る。町の蔵に収まる分は取らない
+    expect(others(2_800, 400)).toEqual([[150, 50]]);
+    expect(others(2_800, 300)).toEqual([[150, 0]]);
+  });
+
   it('of the town are apart', () => {
-    // 町は 300 kg まで。民間がいっぱいでも関係が無い
+    // 町の蔵は 300 kg。民間がいっぱいなら、入るのはそこだけ
     const town = () =>
       farm(15, [{ goods: { wheat: 5_000 } }]).do(['weather', 10_000], ['town'], ['lease', null, TOWN_ID], ['give', acc(3), 'wheat', 215], ...grow(2));
     expect(lost(town())).toEqual([[150, 50]]);

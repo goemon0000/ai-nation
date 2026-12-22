@@ -14,6 +14,7 @@ import { advanceConstruction, bakingWheat, finishRun, roomOf, slotsWanted, start
 import { recordActual } from '../../state/plans.ts';
 import { contractOf, settleShift } from './labor.ts';
 import { leftToMake, originOf, planStep, trade } from './plans.ts';
+import { sellMade } from './town.ts';
 
 /** Skill and strength of everybody until the ones of the persons count (E5): 100%. */
 const FULL_BP = 10000;
@@ -106,7 +107,9 @@ function finishWork(ctx: Ctx, s: Shift, c: Contract, worked: number): void {
     const { units, acc } = produce(ctx, run.recipe, carried, worked, run.qty);
     finishRun(ctx, s.id, units, acc);
     recordActual(ctx, run.origin, units, 0n);
-    if (units > 0) trade(ctx, c.employer, run.recipe === 'quarry' ? 'material' : 'bread');
+    const good = run.recipe === 'quarry' ? 'material' : 'bread';
+    if (units > 0) trade(ctx, c.employer, good);
+    if (units > 0) sellMade(ctx, good);
   }
   if (worked === 0) return;
   if (c.work === 'farm') recordActual(ctx, originOf(ctx, c.employer, 'tend', 'tend', s.day, s.origin), farm(ctx, c.employer, s.day, worked), 0n);
