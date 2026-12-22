@@ -54,6 +54,8 @@ describe('human.json', () => {
     ['decay order', (j) => (j.relations.decay_table[5] = 65536), 'relations.decay_table'],
     ['decay length', (j) => j.relations.decay_table.pop(), '/relations/decay_table'],
     ['half life', (j) => (j.promises.half_life_days = 100), 'half life of promises'],
+    ['ageing changed, table not', (j) => (j.mortality.body_years_per_game_year = 10), 'gen-mortality.mjs'],
+    ['an age missing', (j) => j.mortality.natural.ppb_by_age.pop(), '/mortality/natural/ppb_by_age'],
     ['starvation over 100%', (j) => (j.mortality.starvation_bp_by_loss_bp.at(-1)[1] = 10001), 'starvation_bp'],
   ])('rejects: %s', (_name, change, message) => {
     expect(problems(change)).toContain(message);

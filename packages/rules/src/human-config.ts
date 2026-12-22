@@ -63,6 +63,11 @@ export const HumanJson = obj({
     created_age_min: Pos,
     created_age_max: Pos,
     starvation_bp_by_loss_bp: Rows,
+    /** 老病の 1 日の率（ppb）。位置が歳で、最後は 105 歳以上。scripts/gen-mortality.mjs が作る。 */
+    natural: obj({
+      body_years_per_game_year: Pos,
+      ppb_by_age: Type.Array(Type.Integer({ minimum: 1, maximum: 1000000000 }), { minItems: 106, maxItems: 106 }),
+    }),
   }),
   skills: obj({
     enabled: Type.Boolean(),
@@ -221,6 +226,10 @@ function crossCheck(h: HumanJson): string[] {
   fromZero(m.starvation_bp_by_loss_bp, 'mortality.starvation_bp_by_loss_bp');
   monotone(m.starvation_bp_by_loss_bp, 1, 'mortality.starvation_bp_by_loss_bp');
   check(m.starvation_bp_by_loss_bp.every((r) => r[1] >= 0 && r[1] <= 10000), 'mortality.starvation_bp_by_loss_bp must be 0..10000');
+  check(
+    m.natural.body_years_per_game_year === m.body_years_per_game_year,
+    'mortality.natural was made for another body_years_per_game_year: node scripts/gen-mortality.mjs',
+  );
 
   const sp = h.skills.speed_bp_by_practice;
   ascending(sp, 'skills.speed_bp_by_practice');

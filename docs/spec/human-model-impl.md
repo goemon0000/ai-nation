@@ -1,6 +1,6 @@
 # 実装の細目: 人物の数字の純関数（packages/rules）
 
-- 版: 0.2（2026-12-22）。[human-model.md](human-model.md) 0.3.1 を純関数にする時の、式・端数・表の決め方。**規則の正本は human-model.md**。ここは「どう計算するか」だけを書き、食い違ったら human-model.md を直してから合わせる
+- 版: 0.2.1（2026-12-22）。[human-model.md](human-model.md) 0.3.1 を純関数にする時の、式・端数・表の決め方。**規則の正本は human-model.md**。ここは「どう計算するか」だけを書き、食い違ったら human-model.md を直してから合わせる
 - 状態: 純関数と試験はある（`packages/rules`）。エンジンからはまだ呼んでいない。スイッチは 3 つとも false
 - 決まり: ADR-0007（整数だけ。`Math.round` などは使わない）、`int.ts` の `idiv` は非負専用。乱数は `IntSource`（`int(n)`）を引数で受け取る
 
@@ -23,7 +23,8 @@
 - `closeBodyDay`: `intake = min(energy, need)`、残りは最大 2,400。不足なら `loss_milli += floor(50000 × 不足 / need)`、足りた日は −25,000（食べ直し中は減らさない）。`fast_days` は `intake = 0` で +1、ほかは 0。`refeed.left` は `intake > 0` の日だけ 1 減り（前の日の余りで足りた日を含む）、0 で null。死のスイッチが切りなら loss は 3,000,000 milli で止める。
 - 働ける枠 = `fast_days` の表・`loss` の表・病気の最小。能率は直近 7 日の分の合計 ÷ 15 を `W` として出す。毎日 32 枠働いた人は 9,687 bp。
 - 飢えの抽選は、必要量を満たした日はしない。
-- `mortalityCause` は 事故 → 飢え → 病気 → 老病 の順に見て、最初に当たった 1 つ。乱数は原因ごとに 1 回ずつ、当たりやスイッチによらず必ず引く。老病の率（ppb）は引数で受ける。
+- `mortalityCause` は 事故 → 飢え → 病気 → 老病 の順に見て、最初に当たった 1 つ。乱数は原因ごとに 1 回ずつ、当たりやスイッチによらず必ず引く。老病の率（ppb）は引数で受け、`naturalDeathPpb(歳)` で引く。
+- 老病の表は `mortality.natural`（0〜105 歳の 106 個。最後は 105 歳以上）。[data/life-table-ja-2024.json](../../data/life-table-ja-2024.json) と `k` から `node scripts/gen-mortality.mjs` が作る。105 歳以上は、元の表の「1」では 105 歳の誕生日に全員が亡くなるので、平均余命から出した 1 年の率にする【調整】。`k` を変えて表を作り直さないと `parseHuman` が止める。
 - 感染は `1 − Π(1 − p)^n`。BigInt の固定小数点と二乗を繰り返す方法で出す（表は持たない）。
 
 ## 3. 技能（`skill.ts`）

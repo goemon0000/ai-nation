@@ -212,8 +212,15 @@ const PPB = 1000000000;
 export interface DeathRisk {
   readonly accident_ppb: number;
   readonly sickness_ppb: number;
-  /** 年齢ごとの老病の率。オフラインで作った表から呼ぶ側が引く。 */
+  /** 老病の率。`naturalDeathPpb` で引く。 */
   readonly natural_ppb: number;
+}
+
+/** その歳の人が 1 日に老病で亡くなる率。表の最後の歳より上は、最後の値のまま。 */
+export function naturalDeathPpb(age: number, h: HumanRules): number {
+  assertNat(age, 'age');
+  const t = h.mortality.natural.ppb_by_age;
+  return t[age] ?? (t.at(-1) as number);
 }
 
 /**

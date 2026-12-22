@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { DAYS_PER_YEAR } from '@ai-nation/core';
 import { describe, expect, it } from 'vitest';
 import {
   addWork,
@@ -11,6 +13,7 @@ import {
   infectionPpb,
   lossBp,
   mortalityCause,
+  naturalDeathPpb,
   parseHuman,
   stepAt,
   workMetMin,
@@ -215,5 +218,44 @@ describe('death', () => {
     ];
     expect(Math.abs(infectionPpb(list) - (1 - 0.99 ** 13 * 0.9975 ** 700) * 1e9)).toBeLessThanOrEqual(1);
     expect(infectionPpb([...list].reverse())).toBe(infectionPpb(list));
+  });
+});
+
+describe('老病の率', () => {
+  const life = JSON.parse(readFileSync(new URL('../../../data/life-table-ja-2024.json', import.meta.url), 'utf8')) as {
+    yearly_e6_by_age: number[];
+  };
+  const years = human.mortality.body_years_per_game_year;
+
+  it('表は、生命表と年を取る速さから作った物のまま（違ったら node scripts/gen-mortality.mjs）', () => {
+    const made = life.yearly_e6_by_age.map((q) => Math.round((1 - (1 - q / 1e6) ** (years / DAYS_PER_YEAR)) * 1e9));
+    // べき乗の引き算で落ちる桁の分だけ、1 のずれを許す。
+    human.mortality.natural.ppb_by_age.forEach((x, age) => expect(Math.abs(x - (made[age] as number)), `${age} 歳`).toBeLessThanOrEqual(1));
+    expect(made.length).toBe(106);
+  });
+
+  it('研究メモ（lit-body §3.4）で別に計算した値と同じ', () => {
+    expect(years).toBe(5);
+    expect([0, 10, 20, 40, 60, 80, 100].map((a) => naturalDeathPpb(a, human))).toEqual([
+      75900, 2917, 14586, 32095, 195439, 1516791, 18889959,
+    ]);
+  });
+
+  it('1 日ずつ引くと、平均の一生は元の表の平均余命（男 81.09・女 87.13）の間になる', () => {
+    let alive = 1;
+    let lived = 0;
+    for (let day = 0; alive > 1e-9; day++) {
+      alive *= 1 - naturalDeathPpb(ageOn({ age_at_creation: 0, created_day: 0 }, day, human), human) / 1e9;
+      lived += alive;
+    }
+    const age = (lived * years) / DAYS_PER_YEAR;
+    expect(age).toBeGreaterThan(83.5);
+    expect(age).toBeLessThan(84.7);
+  });
+
+  it('大人の率は歳とともに上がり、105 歳から上は同じ', () => {
+    for (let a = 30; a < 105; a++) expect(naturalDeathPpb(a + 1, human)).toBeGreaterThan(naturalDeathPpb(a, human));
+    expect(naturalDeathPpb(140, human)).toBe(naturalDeathPpb(105, human));
+    expect(() => naturalDeathPpb(-1, human)).toThrow();
   });
 });
