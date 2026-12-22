@@ -2,7 +2,6 @@ import type { EventEnvelope } from '@ai-nation/core';
 import { EXT, ledgerView, NAT, qtyToAmt } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';
-import { labor as laborFlow } from '../src/flows/labor.ts';
 import { settleShift, shiftOf } from '../src/flows/shared/labor.ts';
 import { brokenInvariants, engineParts } from '../src/index.ts';
 import { accept, defineCommand, type Ctx, type Flow, type ReadCtx, type StateModule } from '../src/kernel/module.ts';
@@ -45,7 +44,7 @@ const acts: Record<string, (ctx: Ctx, p: any) => void> = {
   start: (ctx, { shift, facility = 'bld_10001', qty }) => startRun(ctx, shiftOf(ctx, shift), facility, qty, null),
   end: (ctx, { shift, worked, made }) => {
     const s = shiftOf(ctx, shift);
-    settleShift(ctx, s, worked, { cancel: [s.no] }, () => finishRun(ctx, shift, made));
+    settleShift(ctx, s, worked, { cancel: [s.no] }, () => finishRun(ctx, shift, made, 0));
   },
   build: (ctx, { at: minute }) => void startConstruction(ctx, per(1), 'granary', minute),
   work: (ctx, { slots }) => advanceConstruction(ctx, 'bld_10001', slots),
@@ -65,18 +64,6 @@ const tester: Flow = {
     ]),
   ),
 };
-/** 第 2 波の代わり: 建設の勤務は、終わる時に全部の枠を済ませる。 */
-const building: Flow = {
-  ...laborFlow,
-  occurrences: {
-    ...laborFlow.occurrences,
-    'shift.end': (ctx, occ) => {
-      const { work } = ctx.state.labor.contracts[(occ.ref as string).split(':')[0] as string] as { work: string };
-      laborFlow.occurrences['shift.end']?.(ctx, occ);
-      if (work === 'construct') advanceConstruction(ctx, 'bld_10001', 1600);
-    },
-  },
-};
 const parts = engineParts();
 const world = options({
   registry: buildRegistry({
@@ -86,7 +73,7 @@ const world = options({
       ...parts.modules.filter((m) => m !== people && m.slice !== 'gov'),
       gov,
     ],
-    flows: [...parts.flows.filter((f) => f !== laborFlow), building, tester],
+    flows: [...parts.flows, tester],
     ownerless: parts.ownerless.filter((s) => s !== 'gov'),
   }),
 });
@@ -99,10 +86,10 @@ const holds = (r: Run) => Object.values(r.rt.state.ledger.holds).filter((h) => h
 const of = (r: Run, type: string): any[] => r.events.filter((e) => e.type === `${type}@1`).map((e) => e.data);
 const view = (r: Run) => ({ state: r.rt.state, ledger: ledgerView(r.rt.state.ledger, r.rt.derived.ledger) }) as ReadCtx;
 
-/** 1 の設備で 2 が働いている所。 */
+/** 1 の設備で 2 が働いている所。生産は試験用の命令で呼ぶので、何も作らない名前の仕事にする（勤務からの産出は work.test.ts）。 */
 const working = (kind: string, goods: object, more: object = {}, now = at(0, 9)): Script =>
   new Script([{}, {}]).advance(0).command(1, 'test.goods', { goods }).command(1, 'test.facility', { kind })
-    .command(1, 'job.offer', { work: 'bake', hourly_wage: '10', start_day: 0, start_minute: 540, slots: 16, days: 1, openings: 1, ...more })
+    .command(1, 'job.offer', { work: 'office', hourly_wage: '10', start_day: 0, start_minute: 540, slots: 16, days: 1, openings: 1, ...more })
     .command(2, 'job.apply', { applications: [{ job_id: 'job_10001' }] }).advance(now);
 
 describe('設備', () => {
@@ -158,7 +145,7 @@ describe('パンを焼く', () => {
 
   it('翌日に別の勤務が始まった後で前日の分が終わっても、翌日の数は変わらない', () => {
     const s = new Script([{}, {}, {}]).advance(0).command(1, 'test.goods', { goods: { wheat: 200 } }).command(1, 'test.facility', { kind: 'oven' });
-    const offer = { work: 'bake', hourly_wage: '10', slots: 16, days: 1, openings: 1 };
+    const offer = { work: 'office', hourly_wage: '10', slots: 16, days: 1, openings: 1 };
     s.command(1, 'job.offer', { ...offer, start_day: 0, start_minute: 1320 }).command(2, 'job.apply', { applications: [{ wish: {} }] });
     s.advance(at(0, 1)).command(1, 'job.offer', { ...offer, start_day: 1, start_minute: 60 }).command(3, 'job.apply', { applications: [{ wish: {} }] });
     s.advance(at(0, 22)).command(2, 'test.start', { shift: SHIFT, qty: 90 }).advance(at(1, 1)).command(3, 'test.start', { shift: 'ctr_20001:1', qty: 80 });
@@ -220,7 +207,7 @@ describe('建設', () => {
 
   it('勤務の終わりで枠がそろえば、同じ分に建つ', () => {
     const s = begun([{}, {}]).command(1, 'job.offer', { work: 'construct', hourly_wage: '10', start_day: 0, start_minute: 540, slots: 4, days: 1, openings: 1 });
-    const r = go(s.command(2, 'job.apply', { applications: [{ wish: {} }] }).advance(at(0, 11)));
+    const r = go(s.command(2, 'job.apply', { applications: [{ wish: {} }] }).advance(at(0, 8)).command(1, 'test.work', { slots: 1596 }).advance(at(0, 11)));
     expect(r.txs.filter((t) => ['shift.end', 'construct.end'].includes(t.kind)).map((t) => [t.kind, t.game_time])).toEqual([
       ['shift.end', at(0, 10)], ['construct.end', at(0, 10)],
     ]);

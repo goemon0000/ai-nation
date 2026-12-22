@@ -32,7 +32,7 @@ function cropOf(p: Parcel): Crop {
 }
 
 /** Tended on `day`, which is the last day with work on the crop, the day before it, or a later one. */
-function tendedOn(crop: Readonly<Crop>, day: number): number {
+export function tendedOn(crop: Readonly<Crop>, day: number): number {
   if (day < crop.today - 1) throw new Error(`work of day ${day} comes after work of day ${crop.today}`);
   if (day > crop.today) return 0;
   return day === crop.today ? crop.today_slots : crop.day_before_slots;

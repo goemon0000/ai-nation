@@ -13,6 +13,8 @@ export interface Facility {
   /** `today_qty` is what was made or is being made by the shifts of the day `today`. */
   today: number;
   today_qty: number;
+  /** Work on the next unit, always less than one: slots × skill × strength, both in bp (human-model.md §4). */
+  work_acc: number;
 }
 
 /** One shift at work on one recipe. The result comes with the end of the shift. */

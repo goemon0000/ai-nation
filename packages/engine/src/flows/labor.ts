@@ -21,7 +21,8 @@ import {
   wageToHold,
   type NewJob,
 } from '../state/labor.ts';
-import { contractOf, endWork, follow, settleShift, shiftOf, shiftsOf, skipShift } from './shared/labor.ts';
+import { contractOf, endWork, follow, shiftOf, shiftsOf, skipShift } from './shared/labor.ts';
+import { beginWork, finishShift } from './shared/work.ts';
 
 /** Limits of one offer. No rule of the economy: they keep a single command from planning without end. */
 const MAX_OPENINGS = 100;
@@ -300,12 +301,12 @@ export const labor: Flow = {
         return;
       }
       startShift(ctx, s, occ.key.no);
+      beginWork(ctx, s);
       follow(ctx, c, s.day);
     },
     'shift.end': (ctx, occ) => {
       const s = shiftOf(ctx, occ.ref as string);
-      // What the work makes goes here, between the end of the work and the wage.
-      settleShift(ctx, s, s.slots, { done: occ.key.no }, () => {});
+      finishShift(ctx, s, s.slots, { done: occ.key.no });
     },
   },
   commands: {

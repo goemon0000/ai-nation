@@ -1,5 +1,5 @@
 // The weather of the year and the harvest (economy §5, time.md §8). Sowing and tending come with the
-// end of the shifts.
+// end of the shifts: shared/work.ts.
 import { calendarOf, toGameTime } from '@ai-nation/core';
 import { amtToQty, qtyToAmt } from '@ai-nation/ledger';
 import { drawYearWeather, forecast, harvestYield, storeWithinCapacity, type YearWeather } from '@ai-nation/rules';

@@ -1,4 +1,4 @@
-// Construction (economy §7). Making bread and stone begins and ends with a shift; that part comes with `shift.end`.
+// Construction (economy §7). Bread, stone and the work on a building come with the shifts: shared/work.ts.
 import type { Flow } from '../kernel/module.ts';
 import { advanceConstruction, finishConstruction } from '../state/production.ts';
 

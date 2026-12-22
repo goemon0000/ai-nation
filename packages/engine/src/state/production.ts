@@ -16,9 +16,9 @@ const END = 'construct.end';
 const END_RANK = 2;
 const END_GROUP = 52;
 
-type FacilityAdded = Omit<Facility, 'today' | 'today_qty'>;
+type FacilityAdded = Omit<Facility, 'today' | 'today_qty' | 'work_acc'>;
 type RunStarted = Run;
-interface RunFinished { shift_id: string; owner: string; facility_id: string; recipe: Recipe; day: number; qty: number; made: number; asset: string }
+interface RunFinished { shift_id: string; owner: string; facility_id: string; recipe: Recipe; day: number; qty: number; made: number; asset: string; work_acc: number }
 type ConstructionStarted = Omit<Construction, 'slots_done' | 'no'>;
 interface ConstructionAdvanced { construction_id: string; owner: string; slots: number }
 interface ConstructionFinished { construction_id: string; facility: FacilityAdded }
@@ -39,7 +39,7 @@ function addNew<T>(to: Record<string, T>, id: string, x: T): void {
   to[id] = x;
 }
 function addFacilityTo(own: ProductionSlice, { id, owner, kind, cap_per_day }: FacilityAdded): void {
-  addNew(own.facilities, id, { id, owner, kind, cap_per_day, today: 0, today_qty: 0 });
+  addNew(own.facilities, id, { id, owner, kind, cap_per_day, today: 0, today_qty: 0, work_acc: 0 });
 }
 const plannedNo = (event: EventEnvelope, kind: string, ref: string): number | null =>
   data(event).sched?.add?.find((e) => e.kind === kind && e.ref === ref)?.no ?? null;
@@ -67,6 +67,7 @@ export const production: StateModule<'production'> = {
       const f = find(own.facilities, d.facility_id);
       // Work over midnight counts for the day it began.
       if (f.today === d.day) f.today_qty -= d.qty - d.made;
+      f.work_acc = d.work_acc;
     },
     'construction.started@1': (own, event) => {
       const { id, owner, kind, hold, slots_needed } = data<ConstructionStarted>(event);
@@ -213,8 +214,11 @@ export function startRun(ctx: Ctx, shift: { id: string; day: number }, facility_
   });
 }
 
-/** `made` came out (0 to the planned amount): its inputs are used up and the rest is given back. */
-export function finishRun(ctx: Ctx, shift_id: string, made: number): void {
+/**
+ * `made` came out (0 to the planned amount): its inputs are used up and the rest is given back.
+ * `work_acc`: the work that is left over, less than one unit.
+ */
+export function finishRun(ctx: Ctx, shift_id: string, made: number, work_acc: number): void {
   const r = find(ctx.state.production.runs, shift_id);
   if (made < 0 || made > r.qty) throw new Error(`${shift_id} cannot make ${made} of ${r.qty}`);
   const ledger: LedgerOp[] = [];
@@ -234,7 +238,7 @@ export function finishRun(ctx: Ctx, shift_id: string, made: number): void {
   ctx.emit({
     type: 'run.finished@1',
     visibility: insideOf(ctx, r.owner),
-    data: { shift_id, owner: r.owner, facility_id: r.facility_id, recipe: r.recipe, day: r.day, qty: r.qty, made, asset } satisfies RunFinished,
+    data: { shift_id, owner: r.owner, facility_id: r.facility_id, recipe: r.recipe, day: r.day, qty: r.qty, made, asset, work_acc } satisfies RunFinished,
     ledger,
   });
 }
