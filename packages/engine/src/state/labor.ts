@@ -142,6 +142,7 @@ export const labor: StateModule<'labor'> = {
         return { wish: { ...w, min_hourly_wage: w.min_hourly_wage === null ? null : BigInt(w.min_hourly_wage) } };
       });
     },
+    'job.not_matched@1': () => {},
     'contract.made@1': (own, event) => {
       const { contract, full_day } = data<ContractMade>(event);
       const { way, ...c } = thaw(contract);
@@ -431,6 +432,16 @@ export function setApplications(ctx: Ctx, person_id: string, list: readonly Appl
         'job_id' in a ? a : { wish: { ...a.wish, min_hourly_wage: a.wish.min_hourly_wage === null ? null : `${a.wish.min_hourly_wage}` } },
       ),
     } satisfies Applied,
+  });
+}
+
+/** Why the person got none of these jobs, which are not matched again. */
+export function tellUnmatched(ctx: Ctx, person_id: string, reasons: readonly { job_id: string; reason: string }[]): void {
+  if (reasons.length === 0) return;
+  ctx.emit({
+    type: 'job.not_matched@1',
+    visibility: `self:${person_id}`,
+    data: { person_id, jobs: reasons.map(({ job_id, reason }) => ({ job_id, reason })) },
   });
 }
 

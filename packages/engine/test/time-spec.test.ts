@@ -59,7 +59,7 @@ type Count = Record<string, number>;
 
 /** 1 人が 1 つ、でたらめな手を出す。通る手も断られる手もある。 */
 function anyMove(s: Live, roll: (n: number) => number, population: number, count: Count): void {
-  const { market, labor } = s.rt.state;
+  const { market, labor, plans, gov } = s.rt.state;
   const n = roll(population) + 1;
   const me = per(n);
   const pick = <T>(all: readonly T[]): T | undefined => all[roll(Math.max(all.length, 1))];
@@ -68,7 +68,7 @@ function anyMove(s: Live, roll: (n: number) => number, population: number, count
   const price = `${Math.floor((BASE[good] * (70 + roll(70))) / 100)}`;
   const day = Math.floor(s.now / DAY);
   const move = ((): [string, object] | null => {
-    switch (roll(12)) {
+    switch (roll(18)) {
       case 0:
       case 1:
       case 2:
@@ -94,6 +94,27 @@ function anyMove(s: Live, roll: (n: number) => number, population: number, count
       case 10: {
         const job = pick(Object.values(labor.jobs));
         return job ? ['job.withdraw', { job_id: job.id }] : null;
+      }
+      case 11:
+      case 12: {
+        const step = roll(3)
+          ? { do: roll(2) ? 'buy' : 'sell', good, limit_price: price }
+          : { do: 'offer_job', work: 'help', hourly_wage: `${40 + roll(60)}`, slots: 1 + roll(16), openings: 1, days: 1, start_minute: roll(23) * 60 };
+        const amount = step.do === 'buy' ? { amount: { qty_per_day: 1 + roll(4) } } : step.do === 'sell' ? { qty_per_day: 1 + roll(4), keep: roll(3) } : {};
+        const guards = [{ when: { if: 'cash_below', amount: `${1000 + roll(4000)}` }, then: ['notify', 'pause_buys', 'pause_sells', 'fallback'][roll(4)] }];
+        return ['plan.set', { valid_until_day: day + 1 + roll(3), min_cash: '0', steps: [{ ...step, ...amount }], guards }];
+      }
+      case 13:
+        return roll(3) ? null : ['plan.cancel', {}];
+      case 14: {
+        const task = pick(Object.values(plans.tasks).filter((t) => t.status === 'open' && t.person === me));
+        return task ? ['task.answer', { task_id: task.id, choice: pick(task.options) }] : null;
+      }
+      case 15:
+        return ['gov.propose', { body: { kind: 'law', change: { topic: 'sales_tax_bp', value: 100 * roll(6) } } }];
+      case 16: {
+        const bill = pick(Object.keys(gov.bills));
+        return bill === undefined ? null : ['gov.vote', { bill_id: bill, vote: pick(['yes', 'no', 'abstain']) }];
       }
       default: {
         const c = pick(Object.values(labor.contracts).filter((x) => x.person === me || x.employer === me));
@@ -158,7 +179,7 @@ describe('でたらめな手が何日も続く', () => {
     const s = new Live(crowd, watch([NAT, 'wheat', 'material']));
     const count = storm(s, seed, 4, crowd.length, 5);
     // 場面が空振りしていないこと
-    for (const type of ['market.place', 'market.replace', 'market.cancel', 'person.eat', 'job.offer', 'job.apply', 'refused']) {
+    for (const type of ['market.place', 'market.replace', 'market.cancel', 'person.eat', 'job.offer', 'job.apply', 'plan.set', 'plan.cancel', 'task.answer', 'refused']) {
       expect(count[type], type).toBeGreaterThan(0);
     }
     const { events } = s.result();
@@ -167,7 +188,7 @@ describe('でたらめな手が何日も続く', () => {
     // 求人は 3 日、注文は 7 日より先まで続かない
     s.go(at(12, 1));
     const { state } = s.rt;
-    expect([state.ledger.holds, state.market.orders, state.market.changes, state.labor.contracts, state.labor.shifts]).toEqual([{}, {}, {}, {}, {}]);
+    expect([state.ledger.holds, state.market.orders, state.market.changes, state.labor.contracts, state.labor.shifts, state.labor.jobs]).toEqual([{}, {}, {}, {}, {}, {}]);
     expect(brokenInvariants(s.rt)).toEqual([]);
     // パン: 持っていた物 = 食べた + 腐った + 残り
     const had = crowd.reduce((n, p) => n + BigInt(p.goods?.bread ?? 0), 0n);
@@ -200,7 +221,6 @@ describe('一覧', () => {
   const LATER: Record<number, string> = {
     4: '0.10: 全員が答えない 360 日。1 季節の試験（season.test.ts）はその手前',
     6: 'E4: 同じ action_id の再送は store が止める。エンジンとつないだ試験は host と一緒に',
-    10: 'E3: 計画の歯止め（plans）',
     12: '0.10: 接続の頻度だけを変える（観察）',
   };
   it('14 件のどれも、試験の名前に番号があるか、後の段に入っている', () => {

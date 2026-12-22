@@ -8,6 +8,7 @@ import { frozenCopy } from '../src/kernel/data.ts';
 import { accept, defineCommand, type Ctx, type Flow, type NewEvent } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
 import { people } from '../src/state/people.ts';
+import { plans } from '../src/state/plans.ts';
 import { acc, advanceShapes, at, bnd, crashEverywhere, genesisBody, options, per, replayOnly, run, Script } from './harness.ts';
 
 const TOWN = [
@@ -154,12 +155,14 @@ const tester: Flow = {
 const testOptions = () => {
   handler = plain;
   const parts = engineParts();
+  // task.deadline を、本物の担当から試験の担当へ移す
+  const others = parts.modules.filter((m) => m !== people).map((m) => (m === plans ? { ...plans, refs: {} } : m));
+  const flows = parts.flows.map((f) => ({ ...f, occurrences: Object.fromEntries(Object.entries(f.occurrences).filter(([kind]) => kind !== 'task.deadline')) }));
   return options({
     registry: buildRegistry({
       ...parts,
-      modules: [{ ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} }, refs: { ...people.refs, 'task.deadline': () => true } }, ...parts.modules.filter((m) => m !== people)],
-      flows: [...parts.flows, tester],
-      pending: parts.pending.filter((k) => k !== 'task.deadline'),
+      modules: [{ ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} }, refs: { ...people.refs, 'task.deadline': () => true } }, ...others],
+      flows: [...flows, tester],
     }),
   });
 };

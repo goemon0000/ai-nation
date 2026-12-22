@@ -219,7 +219,9 @@ describe('パン焼きと採石', () => {
     s.command(11, 'job.apply', { applications: [{ job_id: 'job_10001' }] }).advance(at(1, 14));
     const r = go(s);
     expect(of(r, 'run.started').map((d) => d.origin)).toEqual([0, 1].map((day) => ({ owner: BAKERY, step: 'produce:bake_bread', day })));
-    expect(r.rt.state.plans.actual).toEqual({ [BAKERY]: { 'produce:bake_bread': { 0: { qty: 16, amt: 0n }, 1: { qty: 16, amt: 0n } } } });
+    expect(of(r, 'plan.actual_recorded').map((d) => [d.day, d.qty])).toEqual([[0, 16], [1, 16]]);
+    // 前の日の分は、日が変わる時に消える
+    expect(r.rt.state.plans.actual).toEqual({ [BAKERY]: { 'produce:bake_bread': { 1: { qty: 16, amt: 0n } } } });
   });
 
   it('賃金を払えない勤務は始まらず、小麦も設備も取らない', () => {

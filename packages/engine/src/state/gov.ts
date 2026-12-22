@@ -179,7 +179,7 @@ export const gov: StateModule<'gov'> = {
       const law = own.coming[law_id];
       if (!law || !own.values) throw new Error(`${law_id} is not a law that waits`);
       own.values = { ...own.values, [law.change.topic]: law.change.value };
-      own.in_force[law.change.topic] = law_id;
+      own.in_force[law.change.topic] = { id: law_id, since_day: toGameTime(event.game_time).day };
       delete own.coming[law_id];
     },
     'gov.programme_started@1': (own, event) => {

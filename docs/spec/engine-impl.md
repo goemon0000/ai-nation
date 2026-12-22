@@ -19,7 +19,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - お金は**状態では bigint、イベントの `data` では十進の文字列**。保存と復元は core の `encodeState`・`decodeState` が行う。適用関数で `BigInt(…)` に変える。
 - 索引を持つ区分は `people`・`market`・`labor`。ほかは `null`（`derive: () => null`）。足す時は `derived.ts` の `Indexes` に 1 行と、空の値。
 - `index`（型ごとに索引を進める）と `refs`（予定の種類ごとに、指す先が在るかを答える）は任意。予定の種類を使う区分は `refs` が要る。1 つの種類に答える区分は 1 つだけ。
-- 注文の受付番号は入力の番号で、時計の刻みを変えると値が変わる。`advanceShapes` は受付番号を外して比べる（順の違いは約定の違いに出る）。
+- 注文の受付番号は入力の番号で、時計の刻みを変えると値が変わる。`advanceShapes` は受付番号と、実時間の `uptime_ms`・`manager_seen_ms`・`due_ms` を外して比べる（順の違いは約定の違いに出る）。
 - harness は、進めた索引と `derive(state)` で作り直した索引を毎取引比べる。
 
 ## 3. emit
@@ -80,10 +80,10 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `people` | `createPerson`・`createBinding`・`setMealTime`・`ate`・`missedMeal`・`changeHunger`（済） | genesis・needs |
 | `social` | `updateSocial`（関係と約束を、変わった人の分まとめて） | persons |
 | `land` | `rollWeather`・`announceForecast`・`leaseParcel`・`sow`・`tend`・`harvest` | farming・labor |
-| `market` | `placeOrder`・`requestChange`・`applyChanges`・`clearBatch`・`closeOrders`・`shrinkOrders`・`closeDay`・`refillPeddler`・`setRelease`・`breadOnSale`・`eatOnSale`・`serveOrder` | market・plans・spoilage・needs |
-| `labor` | `openJob`・`closeJob`・`setApplications`・`hire`・`planShift`・`cutShift`・`dropShift`・`startShift`・`endShift`・`payWage`・`giveNotice`・`endContract`・`setCapacity` | labor・plans |
+| `market` | `placeOrder`・`requestChange`・`applyChanges`・`clearBatch`・`closeOrders`・`shrinkOrders`・`closeDay`・`refillPeddler`・`setRelease`・`sellable`・`breadOnSale`・`eatOnSale`・`serveOrder` | market・plans・spoilage・needs |
+| `labor` | `openJob`・`closeJob`・`setApplications`・`hire`・`planShift`・`cutShift`・`dropShift`・`startShift`・`endShift`・`payWage`・`giveNotice`・`endContract`・`setCapacity`・`tellUnmatched` | labor・plans |
 | `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:spoil` へ。状態は変えない）・`retireLots`（誰も持たないロットを畳む。状態は変えない） | labor・spoilage |
-| `plans` | `setPlan`・`openDay`・`endPlan`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`dropTasks` | plans・market・labor |
+| `plans` | `setPlan`・`cancelPlan`・`startPlan`・`openDay`・`endPlan`・`noticeExpiry`・`skipStep`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`expireTask`・`dropTasks` | plans・market・labor |
 | `relief` | `openReliefDay`・`grantRation`・`recordShortfall`・`useRation`・`returnRations`・`repayAdvance`（立替を分配の支払い元から町へ返す）・`closeReliefDay`・`recordTransfer`・`dropTransfers`・`recordUnfilled`・`recordBreadSold`・`reliefCount` | needs・market・orgs |
 | `orgs` | `foundOrg`・`endowOrg`（初期の資金・財・持分。創設だけ。公開しないので `foundOrg` と別のイベント。同じ取引で続けて呼ぶ）（ここまで済）・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
 | `gov` | `foundTown`（済）・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen`・`askSpeaker`（同数の時に議長の期限を置く）・`collectRent`（1 人分の地代。足りなければ有るだけ） | gov・genesis |
@@ -100,7 +100,10 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - 町が使える額は `townFunds(ctx, town, freed?)`（`flows/shared/relief.ts`）。`freed` は同じ取引でこれから放す予約の額。議会が決めた放出は `votedRelease` が合計し、`decideRelease` が使う。
 - 売上税は `clearBatch` が約定と同じイベントで動かす。`market.settled` の `tax` は売り手ごと、`market.filled` の `tax` は本人の分。無い時は書かない。
 - 総会の議題も町の議案も ID は `bill_…`。
-- 1 件の求人は 100 人まで、30 日（1 季節）まで、始まりは 14 日先まで（`flows/labor.ts`）。経済の規則ではなく、1 つの命令で予定を増やしすぎないための上限。
+- 計画の動きは `flows/shared/plans.ts`（`trade`・`originOf`・`leftToMake`・`isStopped`・`hearLaws`）。
+- `openDay` が `actual` を `past7` へ移す。`actual` に残るのは今日の分と、遅れて来た分だけ。
+- `gov.in_force` は、法の番号と効いた日（`since_day`）を持つ。00:00 は法の施行（順位 1）が計画の入れ替わり（順位 4）より前なので、`gov` の流れから計画の歯止めは鳴らさない。`plan.open` が、入れ替わった後の計画に `hearLaws` で今日の法を知らせる。
+- 1 件の求人は 100 人まで、30 日（1 季節）まで、始まりは 14 日先まで（検査は `flows/shared/jobs.ts` の `checkTerms`。計画の求人も同じ）。経済の規則ではなく、1 つの命令で予定を増やしすぎないための上限。
 
 ## 10. 不変条件
 

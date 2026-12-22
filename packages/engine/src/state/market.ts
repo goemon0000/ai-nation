@@ -331,6 +331,9 @@ export const nextAuction = (now: number): number => now - (now % HOUR) + HOUR;
 /** Who may see what is about one owner only. */
 const free = (ledger: LedgerView, acc: string, good: OrderMarket) =>
   ledger.lots(acc, good).filter((l) => l.asset !== WHEAT_TO_BAKE && l.available > 0n);
+/** Units that `acc` may put up for sale. */
+export const sellable = (ctx: ReadCtx, acc: string, good: OrderMarket): number =>
+  amtToQty(free(ctx.ledger, acc, good).reduce((sum, l) => sum + l.available, 0n));
 
 export interface OrderRequest {
   owner: string;

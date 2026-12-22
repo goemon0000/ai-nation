@@ -101,8 +101,8 @@ export interface GovSlice {
   offices: Offices;
   /** Null only before the genesis. */
   values: LawValues | null;
-  /** Topic -> the law that set the value in force. No entry = as at the genesis. */
-  in_force: Partial<Record<LawTopic, string>>;
+  /** Topic -> the law that set the value in force, and its first day. No entry = as at the genesis. */
+  in_force: Partial<Record<LawTopic, { id: string; since_day: number }>>;
   coming: Record<string, ComingLaw>;
   programmes: Record<string, Programme>;
   /** Open bills only. */

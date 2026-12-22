@@ -444,10 +444,10 @@ describe('法の施行', () => {
     s.advance(at(0, 23, 59));
     expect(own(go(s)).values?.sales_tax_bp).toBe(0);
     const r = go(s.advance(at(1, 0)));
-    expect(own(r)).toMatchObject({ values: { sales_tax_bp: 300, income_tax_bp: 2000 }, in_force: { sales_tax_bp: law(1) } });
+    expect(own(r)).toMatchObject({ values: { sales_tax_bp: 300, income_tax_bp: 2000 }, in_force: { sales_tax_bp: { id: law(1), since_day: 1 } } });
     expect(own(r).coming).toEqual({});
     s.propose(1, SALES_TAX(400)).propose(2, SALES_TAX(500)).wait(36).vote(2, 'yyy').vote(3, 'yyy').wait(30).advance(at(2, 0));
-    expect(own(go(s))).toMatchObject({ values: { sales_tax_bp: 500 }, in_force: { sales_tax_bp: law(3) }, coming: {} });
+    expect(own(go(s))).toMatchObject({ values: { sales_tax_bp: 500 }, in_force: { sales_tax_bp: { id: law(3), since_day: 2 } }, coming: {} });
   });
 
   it('お金の値も、放出の条件も、書いたとおりに入る', () => {

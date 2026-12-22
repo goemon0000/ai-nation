@@ -14,6 +14,7 @@ import {
   planShift,
   setApplications,
   setCapacity,
+  tellUnmatched,
   shiftId,
   speaksFor,
   startShift,
@@ -22,18 +23,16 @@ import {
   type NewJob,
 } from '../state/labor.ts';
 import { managerSeen } from '../state/orgs.ts';
-import { mayOffer, mayWork, medianOf } from './shared/authority.ts';
+import { mayWork, medianOf } from './shared/authority.ts';
+import { checkTerms, DayMinute, MAX_OPENINGS, nextBatch, Wish, wishOf, WorkName } from './shared/jobs.ts';
 import { contractOf, endWork, follow, shiftOf, shiftsOf, skipShift } from './shared/labor.ts';
 import { beginWork, finishShift } from './shared/work.ts';
 
-/** Limits of one offer. No rule of the economy: they keep a single command from planning without end. */
-const MAX_OPENINGS = 100;
+/** Limits of one offer, like MAX_OPENINGS. */
 const MAX_DAYS = DAYS_PER_SEASON;
 const MAX_DAYS_AHEAD = 14;
 
 const exact = { additionalProperties: false };
-const WorkName = Type.String({ pattern: '^[a-z][a-z0-9_]{0,31}$' });
-const DayMinute = Type.Integer({ minimum: 0, maximum: MINUTES_PER_DAY - 1 });
 
 const OfferBody = Type.Object(
   {
@@ -48,15 +47,6 @@ const OfferBody = Type.Object(
     slots: Type.Integer({ minimum: 1 }),
     days: Type.Integer({ minimum: 1, maximum: MAX_DAYS }),
     openings: Type.Integer({ minimum: 1, maximum: MAX_OPENINGS }),
-  },
-  exact,
-);
-const Wish = Type.Object(
-  {
-    work: Type.Optional(WorkName),
-    employer: Type.Optional(EntityIdString),
-    min_hourly_wage: Type.Optional(MoneyString),
-    start_between: Type.Optional(Type.Tuple([DayMinute, DayMinute])),
   },
   exact,
 );
@@ -155,7 +145,7 @@ function match(ctx: Ctx): void {
   const window = `labor.batch:${ctx.now}`;
   const median = medianOf(ctx);
   const lot = (id: string, person: string): string => tiebreakKey(ctx.state.world.seed, id, 'job_match', person, 0);
-  const { assignments } = matchJobs(
+  const { assignments, unmatched } = matchJobs(
     {
       jobs,
       applicants: persons.map((id) => applicantOf(ctx, id, day, median)),
@@ -169,6 +159,13 @@ function match(ctx: Ctx): void {
     const c = hire(ctx, a.job_id, a.person_id, a);
     planShift(ctx, c, c.first_day, true);
   }
+  // Told once for each job: at the last matching that it was in.
+  const next = nextBatch(ctx);
+  const last = ({ job_id }: { job_id: string }): boolean => {
+    const { job } = own.jobs[job_id] as { job: Job };
+    return job.filled >= job.openings || startOf(job) < next;
+  };
+  for (const { person_id, reasons } of unmatched) tellUnmatched(ctx, person_id, reasons.filter(last));
   for (const { job_id } of jobs) {
     const { job } = ctx.state.labor.jobs[job_id] as { job: Job };
     if (job.filled >= job.openings) closeJob(ctx, job_id, 'filled');
@@ -187,7 +184,6 @@ function fitToday(ctx: Ctx, person: string, day: number, limit: number): void {
 }
 
 function checkOffer(ctx: ReadCtx, { person_id, payload: p }: Command<Static<typeof OfferBody>>): Checked<NewJob> {
-  const { labor } = ctx.rules.economy;
   const employer = p.employer ?? person_id;
   const { town } = ctx.state.gov;
   const org = ctx.state.orgs.orgs[employer];
@@ -215,12 +211,8 @@ function checkOffer(ctx: ReadCtx, { person_id, payload: p }: Command<Static<type
   if (payer === undefined) return refuse('INVALID_STATE', `${employer} has no account`);
 
   const wage = BigInt(hourly_wage);
-  const minimum = ctx.state.gov.values?.minimum_hourly_wage ?? 1n;
-  if (wage < 1n || wage < minimum) return refuse('RULE_VIOLATION', 'the wage is below the minimum');
-  const high = org && mayOffer(ctx, org, wage, medianOf(ctx));
-  if (high && !high.ok) return high;
-  if (!labor.shift_slot_choices.includes(p.slots)) return refuse('RULE_VIOLATION', `a shift has ${labor.shift_slot_choices.join(', ')} slots`);
-  if (p.start_minute % labor.slot_minutes !== 0) return refuse('RULE_VIOLATION', `shifts start every ${labor.slot_minutes} minutes`);
+  const terms = checkTerms(ctx, employer, { ...p, hourly_wage: wage });
+  if (!terms.ok) return terms;
   if (p.start_day * MINUTES_PER_DAY + p.start_minute <= ctx.now) return refuse('DEADLINE_PASSED', 'the start is over');
   if (p.start_day > today(ctx) + MAX_DAYS_AHEAD) return refuse('RULE_VIOLATION', `at most ${MAX_DAYS_AHEAD} days ahead`);
   return accept({
@@ -251,9 +243,9 @@ function checkApply(ctx: ReadCtx, { person_id, payload }: Command<Static<typeof 
   const median = medianOf(ctx);
   for (const a of payload.applications) {
     if ('wish' in a) {
-      const { work = null, employer = null, min_hourly_wage: min, start_between = null } = a.wish;
-      if (start_between && start_between[0] > start_between[1]) return refuse('RULE_VIOLATION', 'start_between is the wrong way round');
-      list.push({ wish: { work, employer, min_hourly_wage: min === undefined ? null : BigInt(min), start_between } });
+      const wish = wishOf(a.wish);
+      if (!wish.ok) return wish;
+      list.push({ wish: wish.value });
       continue;
     }
     const offer = ctx.state.labor.jobs[a.job_id];

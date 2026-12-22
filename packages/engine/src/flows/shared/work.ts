@@ -13,6 +13,7 @@ import { sow, tend, tendedOn } from '../../state/land.ts';
 import { advanceConstruction, bakingWheat, finishRun, roomOf, slotsWanted, startRun } from '../../state/production.ts';
 import { recordActual } from '../../state/plans.ts';
 import { contractOf, settleShift } from './labor.ts';
+import { leftToMake, originOf, planStep, trade } from './plans.ts';
 
 /** Skill and strength of everybody until the ones of the persons count (E5): 100%. */
 const FULL_BP = 10000;
@@ -35,7 +36,8 @@ function pickFacility(ctx: ReadCtx, owner: string, kind: Facility['kind'], day: 
 
 /**
  * A shift has just started: it takes the inputs and its part of the limit of the day. With less room
- * or wheat it makes less; with none it makes nothing, and the time is paid all the same.
+ * or wheat it makes less; with none it makes nothing, and the time is paid all the same. Nor does it
+ * make more than the plan of the employer has left for the day.
  */
 export function beginWork(ctx: Ctx, s: Shift): void {
   const { employer, work } = contractOf(ctx, s.contract_id);
@@ -50,16 +52,27 @@ export function beginWork(ctx: Ctx, s: Shift): void {
     const { wheat_kg } = ctx.rules.economy.production.bake;
     qty = Math.min(qty, idiv(amtToQty(bakingWheat(ctx, employer)), wheat_kg));
   }
-  if (qty > 0) startRun(ctx, s, facility.id, qty, s.origin);
+  const planned = leftToMake(ctx, employer, recipe, s.day);
+  if (planned !== null) qty = Math.min(qty, planned);
+  if (qty > 0) startRun(ctx, s, facility.id, qty, originOf(ctx, employer, 'produce', `produce:${recipe}`, s.day, s.origin));
 }
 
 /**
- * Seed for each empty parcel in the days for it. Then a usual day of care for each crop, and more where
- * slots are left. Returns the slots of care.
+ * Seed for each empty parcel in the days for it, or for as many crops as the plan wants. Then a usual
+ * day of care for each crop, and more where slots are left. Returns the slots of care.
  */
 function farm(ctx: Ctx, holder: string, day: number, worked: number): number {
   const own = byId(ctx.state.land.parcels).filter((p) => p.holder === holder).map((p) => p.id);
-  for (const id of own) sow(ctx, id, day);
+  const sowing = planStep(ctx, holder, 'sow');
+  let crops = own.filter((id) => ctx.state.land.parcels[id]?.crop).length;
+  let sown = 0;
+  for (const id of own) {
+    if (sowing && crops >= sowing.parcels) break;
+    if (!sow(ctx, id, day)) continue;
+    crops += 1;
+    sown += 1;
+  }
+  if (sowing) recordActual(ctx, { owner: holder, step: 'sow', day }, sown, 0n);
   const { tend_slots_per_day, tend_slots_max_per_day } = ctx.rules.economy.production.farm;
   let left = worked;
   for (const goal of [tend_slots_per_day, tend_slots_max_per_day]) {
@@ -92,10 +105,11 @@ function finishWork(ctx: Ctx, s: Shift, c: Contract, worked: number): void {
     const carried = ctx.state.production.facilities[run.facility_id]?.work_acc ?? 0;
     const { units, acc } = produce(ctx, run.recipe, carried, worked, run.qty);
     finishRun(ctx, s.id, units, acc);
-    recordActual(ctx, s.origin, units, 0n);
+    recordActual(ctx, run.origin, units, 0n);
+    if (units > 0) trade(ctx, c.employer, run.recipe === 'quarry' ? 'material' : 'bread');
   }
   if (worked === 0) return;
-  if (c.work === 'farm') recordActual(ctx, s.origin, farm(ctx, c.employer, s.day, worked), 0n);
+  if (c.work === 'farm') recordActual(ctx, originOf(ctx, c.employer, 'tend', 'tend', s.day, s.origin), farm(ctx, c.employer, s.day, worked), 0n);
   if (c.work === 'construct') recordActual(ctx, s.origin, construct(ctx, c.employer, worked), 0n);
 }
 

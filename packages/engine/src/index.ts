@@ -27,12 +27,9 @@ import { social } from './state/social.ts';
 
 /** Kinds of the occurrence table that nobody handles yet. They happen, without events. */
 export const PENDING: readonly string[] = [
-  'task.deadline',
   'org.deadline',
   'travel.end',
   'season.distribute',
-  'plan.open',
-  'guard.check',
   'travel.start',
 ];
 

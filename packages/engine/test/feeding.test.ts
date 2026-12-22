@@ -381,10 +381,10 @@ describe('what counts for a plan', () => {
   it('adds up within a day, and keeps the days apart', () => {
     const d = new Days({ people: [P(2000), P(0, { bread: 3 })] }).advance(5);
     d.do(order(per(1), acc(1), 'buy', 'bread', 200, 1), order(per(1), acc(1), 'buy', 'bread', 200, 2)).sell(2, 200, 3);
+    expect(d.advance(at(0, 2)).run().state.plans.actual).toEqual({ [per(1)]: { 'buy:bread': { 0: { qty: 3, amt: 600n } } } });
     d.advance(at(1, 0, 5)).do(['post', 'bread:1', EXT.produce, acc(2), 1], order(per(1), acc(1), 'buy', 'bread', 200, 1, true, 1)).sell(2, 200, 1);
-    expect(d.advance(at(1, 1)).run().state.plans.actual).toEqual({
-      [per(1)]: { 'buy:bread': { 0: { qty: 3, amt: 600n }, 1: { qty: 1, amt: 200n } } },
-    });
+    // 0 日目の分は、日が変わる時に消える
+    expect(d.advance(at(1, 1)).run().state.plans.actual).toEqual({ [per(1)]: { 'buy:bread': { 1: { qty: 1, amt: 200n } } } });
   });
 
   it('bread from the emergency sale, at its price', () => {

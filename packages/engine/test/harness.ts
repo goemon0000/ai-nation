@@ -165,11 +165,12 @@ export function replayOnly(done: Run, opt = options()): Runtime {
 /** 進行の位置（入力の数で変わる）を除いた状態のハッシュ。 */
 export const economyHash = (state: ShardState): string => stateHash({ ...state, progress: null });
 
-/** 注文の受付番号は入力の番号なので、刻みを変えると変わる。比べる前に外す（順の違いは約定の違いに出る）。 */
-const withoutAcceptNo = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(withoutAcceptNo);
+/** 注文の受付番号と実時間は入力の数で決まるので、刻みを変えると変わる。比べる前に外す（順の違いは約定の違いに出る）。 */
+const BY_INPUT = new Set(['accept_no', 'uptime_ms', 'manager_seen_ms', 'due_ms']);
+const withoutInputs = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(withoutInputs);
   if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'accept_no').map(([k, v]) => [k, withoutAcceptNo(v)]));
+  return Object.fromEntries(Object.entries(value).filter(([k]) => !BY_INPUT.has(k)).map(([k, v]) => [k, withoutInputs(v)]));
 };
 
 /** コマンドの間を、刻みを変えて進める。経済の状態と、時計以外のイベントが同じになる。 */
@@ -194,8 +195,8 @@ export function advanceShapes(
     const r = run(s.inputs, opt);
     const events = r.events
       .filter((e) => !e.type.startsWith('clock.'))
-      .map(({ seq: _, ...rest }) => withoutAcceptNo(rest));
-    return { hash: economyHash(withoutAcceptNo(r.rt.state) as ShardState), events, inputs: s.inputs.length };
+      .map(({ seq: _, ...rest }) => withoutInputs(rest));
+    return { hash: economyHash(withoutInputs(r.rt.state) as ShardState), events, inputs: s.inputs.length };
   };
   const [first, ...rest] = steps.map(one);
   if (!first) throw new Error('no steps');
