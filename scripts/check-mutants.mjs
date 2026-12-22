@@ -791,13 +791,14 @@ try {
         const i = next++;
         const file = LIKELY[wanted[i][0].split(':')[0]];
         if (file && !base.files[file]) throw new Error(`no test file ${file}`);
-        // A mutant that does not even load says nothing about the tests.
-        const judge = (r, tests) => (r.hung ? 'noticed' : r.code === 0 ? 'MISSED ' : r.ran < tests ? 'BROKEN ' : 'noticed');
+        // A mutant that does not even load says nothing about the tests. One test file may stop while it loads
+        // (it runs the engine there): then the failed tests of the others tell.
+        const judge = (r) => (r.hung ? 'noticed' : r.code === 0 ? 'MISSED ' : r.failed.length === 0 ? 'BROKEN ' : 'noticed');
         let r = file && (await runTests(dirs[i], limit, file));
-        let verdict = r && judge(r, base.files[file]);
+        let verdict = r && judge(r);
         if (verdict !== 'noticed') {
           r = await runTests(dirs[i], limit);
-          verdict = judge(r, base.ran);
+          verdict = judge(r);
         }
         if (verdict !== 'noticed') missed++;
         console.log(`${verdict} ${wanted[i][0]}${verdict === 'noticed' ? ` (${r.hung ? `did not end in ${limit} ms` : `${r.failed.length}: ${r.failed[0]}`})` : ''}`);
