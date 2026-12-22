@@ -12,7 +12,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 4. `src/index.ts` で登録し、`OWNERLESS` と `PENDING` から自分の分を消す。消し忘れも消し過ぎも、起動の時に例外になる。足すのは `engineParts()` の `modules`・`flows` の行。登録表を自分で組む試験も `engineParts()` から作り、変える所だけ差し替える（区分が増えても書き直さなくてよい）。
 5. 試験は `test/<名前>.test.ts`。`npm run check` と `npm run check:mutants` の両方を通す。壊し方を自分の規則の分だけ `scripts/check-mutants.mjs` に足す。
 
-`index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。E2 の割り振りは [engine-e2-plan.md](engine-e2-plan.md)。
+`index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。E2 の割り振りは [engine-e2-plan.md](engine-e2-plan.md)、E3 は下書きが [engine-e3-plan.md](engine-e3-plan.md)。
 
 ## 2. 状態と索引
 

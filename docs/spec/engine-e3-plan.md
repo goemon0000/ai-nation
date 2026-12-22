@@ -1,0 +1,100 @@
+# engine E3 の割り振り（下書き・2026-12-22）
+
+E3 = `plans`（継続計画・代行・歯止め・判断タスク）、`orgs`（事業体）、`gov`（町）の最小。正は [engine.md](engine.md)・[time.md](time.md)・[organizations.md](organizations.md)・[authority.md](authority.md)・[economy-first-town.md](economy-first-town.md)。書き方は [engine-impl.md](engine-impl.md)。E3 が全部入ったらこの文書は消す。
+
+始めるのは E2 の第 2 波が main に入ってから。それまでこの文書は下書きで、E2 の報告を受けて直す。
+
+- **段 0**: 並列に入る前に、リーダーが型と共通の口を決めて commit する。
+- **第 1 波**: 計画・事業体・町。互いの区分を書かないので並列。
+- **第 2 波**: 代行と、組み合わせの試験。第 1 波の 3 つの上に載る。
+
+## 範囲に入れない物
+
+- 町の政治の仕組み（町長・町議の権能、不信任、専決処分、選挙と票箱、請願、不在と失職）は Phase 1。E3 の `gov.*` は、議案の提出と投票の形だけ（engine.md §4）。
+- `talk.*`、新しい事業体の設立（organizations.md §9）、委任（authority.md §3）。
+- 輸入の枠の判定と行商人の買付予算、買い入れと産出での保管容量、死の後始末、場所の一覧。E2 から送られたが、E3 の仕事ではない。E4 か経済 0.3 の計画へ移す。
+
+## 段 0: リーダーが先に決める物
+
+型が仕様と合わない所、どの担当も使う口。案のとおりに進め、書いてみて合わなければここを直す。
+
+| # | 差 | 案 |
+|---|---|---|
+| 1 | `fill_shortfall` は仕様では「直近 n 日」だが、型に日数が無く、`actual` は今日の分だけ | `days`（1〜7）を足し、`PlansSlice` に手順ごとの過去 7 日の実績と予定の量を持つ |
+| 2 | `construct` は仕様では公共事業の ID と 1 日の枠、型は `kind: FacilityKind` だけ | `{ programme_id, slots_per_day }` に変える。設備を建てる計画は Phase 1 |
+| 3 | `Task` に、重複をまとめる回数・悪化の度合いと、終わり方（`expired`・`rejected`・`resolved`・答えた）が無い | `times`・`worst`・`outcome` を足す |
+| 4 | 救済の**立替**を記録する所が無い（経済 §4.1、organizations.md §5） | `ReliefSlice` に人物ごとの立替の残りを持つ。足すのは needs（E2 で入れた救済の流れ）、減らすのは分配。上限は救済の時の持分の評価額 |
+| 5 | 町の時間給の中央値（直前 7 日）を出す元が無い。`wages7` は額だけ | `labor` に、払った勤務の時間給と枠を日ごとに持つ（7 日）。中央値の計算は `rules`。重みは枠の数 |
+| 6 | 板寄せを通らない移転の**相手**が残らない（関係者の判定。organizations.md §6） | Phase 0 で起きるのは持分の譲渡だけ。`orgs` に譲渡の相手を 90 日分持つ。贈与を入れる時に広げる |
+| 7 | 事業体の「在庫も資金も無い状態が 1 季節」を数える所が無い | `Org` に `broke_since_day` |
+| 8 | 票と分配の計算が `rules` に無い | 段 0 で `rules` に置く: 口数の票の集計（定足数・成立・上位 2 人）、分けられる額、口数の比例配分、既定の公共事業の額、中央値 |
+
+共通の口:
+
+- **誰の名で動くか** `flows/shared/authority.ts`: `mayActFor(ctx, person, owner)`。本人なら可、事業体なら経営者だけ、町は E3 では人間の代行者なし（エンジンの代行だけ）。断る時は `FORBIDDEN`。
+- **命令の `owner`**: `market.*` と `job.*` の payload に任意の `owner` を足す（無ければ本人）。`actor` は事業体、`data.by` は行動した人物、数の予算は人物（engine.md §4）。経営者が行動したら `managerSeen` を呼ぶ。
+- **求人の承認**: 時間給が中央値の 150% を超える求人、関係者を雇う求人は、承認が無ければ `RULE_VIOLATION`（`org.self_dealing`・`org.manager_pay`）。経営者の報酬の上限が未設定なら中央値まで（今は 0 扱いで働けない）。
+- **`recordActual` の置き場**: 約定・産出・勤務の確定の側で呼ぶ。`state/plans.ts` の最小（`recordActual` と空の席）を段 0 で置き、4 つの流れに呼び出しを入れておく。第 1 波は中身だけを足す。
+
+創設の仕上げも段 0: 3 つの事業体の選任の総会を開く（`openMeeting`）。総会を閉じる `org.deadline` が無いうちは `PENDING` のまま。
+
+## 第 1 波
+
+書いてよいのは表のファイルと自分の試験だけ。
+
+| 担当 | 書くファイル（`packages/engine/` から） | 出来事とコマンド | 主に読む所 |
+|---|---|---|---|
+| P 計画 | `src/state/plans.ts`・`src/flows/plans.ts`・`test/plans.test.ts` | `plan.set`・`plan.cancel`・`task.answer`、`plan.open`（計画のある人と事業体の分）、`guard.check`、`task.deadline`、`day.expire` の計画の注文 | time.md §5・§5.1・§5.2・§7・§9 |
+| O 事業体 | `src/state/orgs.ts`・`src/flows/orgs.ts`・`test/orgs.test.ts` | `org.*`（議題・票・辞任・分配率・譲渡・増資・解散）、`org.deadline`、`season.distribute`、経営者の不在 | organizations.md §2〜§8・§10〜§12 |
+| G 町 | `src/state/gov.ts`・`src/flows/gov.ts`・`test/gov.test.ts` | `gov.propose`・`gov.vote`、`gov.deadline`、`gov.law_effective`、`season.close_works`・`season.default_works`、地代、売上税 | economy §10・§11、authority.md §4.1〜§4.3、time.md §9「施行」 |
+
+担当ごとの注意:
+
+- **P**: `plan.open` は、計画の無い主体を数えるだけで何もしない。その分は第 2 波の代行が埋める（分岐に 1 行の注記）。`pause_*` から戻る時は、残りの量と予算を検査し直す。暮らしのパンの買いは歯止めで止めない。
+- **O**: 議決権は開いた時の名簿。選任・解任だけ 2 回目は定足数なし、ただし賛成は全口数の 10% 以上。増資と解散は 3 分の 2 に加えて全口数の過半数。票は締切まで誰にも見せない（イベントの中身も）。町が設備を引き継ぐ所までを作り、その後の運転は第 2 波。
+- **G**: 予算は、成立と同じ取引で親の予約にする。取れなければ不成立。救済の積立には触れない。町議は E3 では空なので、試験は `setOffice` で席を置いて確かめる。
+
+全担当の決まり（E2 と同じ）:
+
+1. 補助関数の名前と役目は engine-impl.md §9 のまま。ほかの区分の型は変えない。
+2. 出来事の表と口（`module.ts`）は凍結。変えないと書けない時は、変えずに報告へ書く。
+3. 計算は `@ai-nation/rules` を呼ぶ。無い物は報告する。
+4. `index.ts` と `check-mutants.mjs` は自分の worktree で仮に直してよい。取り込みはリーダーがまとめる。
+5. 自分の範囲の外の区分が無いと進まない所は作らず、報告に書く。黙って仮の値を置かない。
+6. 仕様から決まらない時は、選んだ読み方と理由を報告に書く。
+7. 試験は、規則ごとの例、`crashEverywhere`、`replayOnly`、断るコマンドが状態を変えないこと。封印した票や非公開の注文が、範囲の外のイベントに出ないことも確かめる。
+8. 終わりの条件は `npm run check` が全合格、自分の壊し方の見逃し 0。commit しない。
+
+報告の形: 書いたファイル／検査の数字／送る物／仕様の読み方／食い違い／文書の文案／`index.ts` と `check-mutants.mjs` の差分。
+
+## 第 2 波
+
+| 担当 | 書くファイル | 中身 | 主に読む所 |
+|---|---|---|---|
+| S 暮らしと事業の代行 | `src/flows/substitute.ts`・`test/substitute.test.ts` | 個人の既定の暮らし（パンの買い、応募 3 つ）、事業体 3 種の代行計画、代行の求人の形、産出の時の売り注文、`fallback` での引き継ぎ | time.md §5.3、organizations.md §4 |
+| T 町の代行 | `src/flows/town.ts`・`test/town.test.ts` | 町の備え（救済用のパンの買い、放出の量、買い戻しの条件）、既定の公共事業の求人、町の暫定事業、救済の不足の議題 | economy §4.1・§10、organizations.md §10 |
+| リーダー | `test/time-spec.test.ts`・`test/season.test.ts` | time.md §10 の 14 件を番号つきで。全員が何もしない町を 1 季節回す | engine.md §7 |
+
+- S と T は同じ `splitProxyWork`（rules）で求人を割る。割り方の差が出たら S に合わせる。
+- 代行はその日の計画が無い時だけ、その日の分だけ動く。実績は計画と代行で共有する（`origin.step` の名前を同じにする）。
+- 1 季節の試験で見る物: 台帳の和が発行額のまま、`day_rollover` の後に前日の計画の予約が 0、食べられなかった人の数。合格の線は決めず、数字を記録するだけにする（線は 0.10 の測り直しで決める）。
+
+## E2 から送られた物の行き先
+
+| 送られた物 | 行き先 |
+|---|---|
+| 創設の選任の総会 | 段 0 |
+| 創設の人物は有権者として始まる | Phase 1（選挙と一緒に） |
+| 組織・町の名での注文、150% の承認、報酬の中央値 | 段 0 |
+| `recordActual` | 段 0（置き場）と P（中身） |
+| 判断のタスク、照合されなかった理由の通知 | P |
+| 地代、売上税 | G |
+| 救済の不足の町への通知と議題 | T |
+| 事業体の清算での `endWork(…, 'employer_gone')` | O |
+| 早退・欠勤 | E3 の外（移動と場所の一覧ができてから） |
+
+E2 第 2 波の報告で増えた分は、取り込みの時にここへ足す。
+
+## 取り込み（リーダー）
+
+1 担当ずつ main へ写し、そのたびに `npm run check`。全部入ってから `npm run check:mutants`、VPNlinux でも両方。commit は担当ごとに分ける。worktree は `E:\wt-ai-nation\` に作り、それぞれで `npm ci`。
