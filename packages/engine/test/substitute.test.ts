@@ -4,7 +4,7 @@ import { splitProxyWork } from '@ai-nation/rules';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';
 import { appliesByDefault } from '../src/flows/shared/living.ts';
-import { offerShifts, proxySellNew, runProxy } from '../src/flows/shared/proxy.ts';
+import { offerShifts, proxyLeftToMake, proxySellNew, runProxy } from '../src/flows/shared/proxy.ts';
 import { brokenInvariants, engineParts } from '../src/index.ts';
 import { visibleTo } from '../src/kernel/commands.ts';
 import { accept, defineCommand, type Ctx, type Flow } from '../src/kernel/module.ts';
@@ -23,6 +23,7 @@ const [FARM, BAKERY, QUARRY, TOWN] = ['org_10001', 'org_20001', 'org_30001', 'go
 const [BOSS, P, Q, OP] = [1, 2, 3, 30];
 
 const accountOf = (ctx: Ctx, owner: string): string => ctx.ledger.accountOf(owner) as string;
+let leftToMake: number | undefined;
 const DOES: Record<string, (ctx: Ctx, ...args: any[]) => unknown> = {
   /** 在庫やお金をちょうど `n` にする（予約の無い分）。パンは今日焼いた物。 */
   set: (ctx, owner, asset, n) => {
@@ -67,6 +68,12 @@ const DOES: Record<string, (ctx: Ctx, ...args: any[]) => unknown> = {
     const hired = new Set(Object.values(ctx.state.labor.contracts).filter((c) => c.employer === org).map((c) => c.person));
     const alive = [...ctx.derived.people.ids];
     for (const id of alive.filter((x) => !hired.has(x) && x !== per(OP)).slice(0, alive.length - n)) die(ctx, id, 'starvation');
+  },
+  /** 窯に入っているのが `runs`（持ち主・作る物・数）だけなら、パン屋の代行はあといくつ焼くか。 */
+  left: (ctx, runs: unknown[][]) => {
+    const made = Object.fromEntries(runs.map(([owner, recipe, qty], i) => [`run_${i}`, { owner, recipe, qty }]));
+    const production = { ...ctx.state.production, runs: made };
+    leftToMake = proxyLeftToMake({ ...ctx, state: { ...ctx.state, production } } as any, BAKERY, 'bake_bread', Math.floor(ctx.now / DAY));
   },
   /** 代行の求人を、賃金 100・雇い主の口座からで出す。 */
   shifts: (ctx, work, n) => offerShifts(ctx, { payer: accountOf(ctx, work.employer), hourly_wage: 100n, step: 'x', public_works: false, ...work }, n),
@@ -201,6 +208,18 @@ describe('事業体の求人', () => {
   it('売れ残りがあれば、今夜 1 日分が残る所までしか焼かない', () => {
     const at1 = (bread: number) => slots(go(new Town(['clear']).advance(at(0, 23)).do(['set', BAKERY, 'wheat', 100], ['set', BAKERY, 'bread', bread]), at(1, 0)), BAKERY);
     expect([0, PEOPLE, PEOPLE + 1, 2 * PEOPLE - 1, 2 * PEOPLE, 3 * PEOPLE].map(at1)).toEqual([PEOPLE, PEOPLE, PEOPLE - 1, 1, 0, 0]);
+  });
+
+  it('自分の窯で焼いている途中のパンも、もうある分に数える', () => {
+    // 売れ残りが 1 日分あるので、あと 1 日分まで
+    const left = (...runs: unknown[][]) => {
+      go(new Town(['clear'], ['set', BAKERY, 'bread', PEOPLE], ['left', runs]));
+      return leftToMake;
+    };
+    expect(left()).toBe(PEOPLE);
+    expect(left([BAKERY, 'bake_bread', 4], [BAKERY, 'bake_bread', 3])).toBe(PEOPLE - 7);
+    expect(left([TOWN, 'bake_bread', 4])).toBe(PEOPLE);
+    expect(left([BAKERY, 'quarry', 4])).toBe(PEOPLE);
   });
 
   it('焼いている間も、売れた後も、その日に焼く数は変わらない', () => {
