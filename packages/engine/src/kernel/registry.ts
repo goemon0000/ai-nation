@@ -37,6 +37,7 @@ export interface Registry {
   readonly refs: ReadonlyMap<string, NonNullable<StateModule['refs']>[string]>;
   readonly occurrences: ReadonlyMap<string, Flow['occurrences'][string]>;
   readonly commands: ReadonlyMap<string, CompiledCommand>;
+  readonly ruleChecks: readonly NonNullable<Flow['checkRules']>[];
   readonly pending: ReadonlySet<string>;
   readonly genesis: EngineParts['genesis'];
   readonly mail: EngineParts['mail'];
@@ -109,6 +110,7 @@ export function buildRegistry(parts: EngineParts): Registry {
     refs,
     occurrences,
     commands,
+    ruleChecks: parts.flows.flatMap((f) => (f.checkRules ? [f.checkRules] : [])),
     pending,
     genesis: parts.genesis,
     mail: parts.mail,

@@ -3,13 +3,10 @@ import { canonicalJson, Prng, stateHash, type CommandEnvelope } from '@ai-nation
 import { EXT } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';
-import { genesis, GenesisBody } from '../src/flows/genesis.ts';
-import { needs } from '../src/flows/needs.ts';
-import { brokenInvariants, createRuntime, OWNERLESS, PENDING, processNext, restoreRuntime, type EngineInput } from '../src/index.ts';
+import { brokenInvariants, createRuntime, engineParts, processNext, restoreRuntime, type EngineInput } from '../src/index.ts';
 import { frozenCopy } from '../src/kernel/data.ts';
 import { accept, defineCommand, type Ctx, type Flow, type NewEvent } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
-import { mail } from '../src/state/mail.ts';
 import { people } from '../src/state/people.ts';
 import { acc, advanceShapes, at, bnd, crashEverywhere, genesisBody, options, per, replayOnly, run, Script } from './harness.ts';
 
@@ -156,14 +153,13 @@ const tester: Flow = {
 };
 const testOptions = () => {
   handler = plain;
+  const parts = engineParts();
   return options({
     registry: buildRegistry({
-      modules: [{ ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} }, refs: { ...people.refs, 'task.deadline': () => true } }, mail],
-      flows: [needs, tester],
-      genesis,
-      genesisBody: GenesisBody,
-      pending: PENDING.filter((k) => k !== 'task.deadline'),
-      ownerless: OWNERLESS,
+      ...parts,
+      modules: [{ ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} }, refs: { ...people.refs, 'task.deadline': () => true } }, ...parts.modules.filter((m) => m !== people)],
+      flows: [...parts.flows, tester],
+      pending: parts.pending.filter((k) => k !== 'task.deadline'),
     }),
   });
 };

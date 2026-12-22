@@ -3,14 +3,11 @@ import { canonicalJson, encodeState, stateHash, type CommandEnvelope, type Event
 import { EXT, NAT, TRANSIT, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';
-import { genesis, GenesisBody } from '../src/flows/genesis.ts';
-import { needs } from '../src/flows/needs.ts';
 import {
   brokenInvariants,
   createRuntime,
+  engineParts,
   letterOf,
-  OWNERLESS,
-  PENDING,
   processNext,
   restoreRuntime,
   takeMail,
@@ -21,7 +18,7 @@ import {
 } from '../src/index.ts';
 import { accept, defineCommand, refuse, type Ctx, type Flow } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
-import { acceptMail, mail, sendMail, type LetterBody, type MailKinds } from '../src/state/mail.ts';
+import { acceptMail, sendMail, type LetterBody, type MailKinds } from '../src/state/mail.ts';
 import { people } from '../src/state/people.ts';
 import { acc, crashEverywhere, genesisBody, options, per, replayOnly, run, Script } from './harness.ts';
 
@@ -64,15 +61,13 @@ const postman: Flow = {
     }),
   },
 };
+const parts = engineParts();
 const opt = options({
   registry: buildRegistry({
-    modules: [{ ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} } }, mail],
-    flows: [needs, postman],
-    genesis,
+    ...parts,
+    modules: [{ ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} } }, ...parts.modules.filter((m) => m !== people)],
+    flows: [...parts.flows, postman],
     mail: (ctx, input) => takeMail(ctx, input, KINDS),
-    genesisBody: GenesisBody,
-    pending: PENDING,
-    ownerless: OWNERLESS.filter((s) => s !== 'mail'),
   }),
 });
 

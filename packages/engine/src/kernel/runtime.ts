@@ -36,10 +36,12 @@ export interface Step {
   readonly more: boolean;
 }
 
-export function createRuntime(options: RuntimeOptions): Runtime {
-  const state = newState();
+function runtimeOf(options: RuntimeOptions, state: ShardState): Runtime {
+  for (const check of options.registry.ruleChecks) check(options.rules);
   return { ...options, state, derived: deriveAll(state, options.registry), broken: false };
 }
+
+export const createRuntime = (options: RuntimeOptions): Runtime => runtimeOf(options, newState());
 
 /** From a snapshot (which becomes the state of the runtime) and the transactions after it. */
 export function restoreRuntime(
@@ -48,7 +50,7 @@ export function restoreRuntime(
   txs: Iterable<Pick<EngineTransaction, 'tx_no' | 'events'> & { readonly progress: unknown }>,
 ): Runtime {
   const state = snapshot ?? newState();
-  const rt: Runtime = { ...options, state, derived: deriveAll(state, options.registry), broken: false };
+  const rt = runtimeOf(options, state);
   for (const tx of txs) {
     const p = tx.progress as Progress;
     if (tx.tx_no !== state.progress.tx_no + 1 || p.tx_no !== tx.tx_no) {

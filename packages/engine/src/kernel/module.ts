@@ -1,13 +1,13 @@
 // The interfaces between the kernel, the state modules and the flows (engine.md §2).
 import type { EntityId, ErrorCode, EventEnvelope, IdPrefix, Prng, SubmitResult } from '@ai-nation/core';
 import type { LedgerOp, LedgerView } from '@ai-nation/ledger';
-import type { EconomyRules, TimeRules } from '@ai-nation/rules';
+import type { EconomyRules, HumanRules, TimeRules } from '@ai-nation/rules';
 import type { Static, TSchema } from '@sinclair/typebox';
 import type { Derived, ModuleIndexes } from './derived.ts';
 import type { OccurrenceKey } from './key.ts';
 import type { ModuleSlice, ScheduleEntry, ShardState, UptimeEntry } from './state.ts';
 
-export type EngineRules = { readonly economy: EconomyRules; readonly time: TimeRules };
+export type EngineRules = { readonly economy: EconomyRules; readonly time: TimeRules; readonly human: HumanRules };
 
 /** Changes of the plan of occurrences, as asked for by the code that decides. */
 export interface SchedRequest {
@@ -140,4 +140,6 @@ export interface Flow {
   readonly name: string;
   readonly occurrences: Readonly<Record<string, (ctx: Ctx, occ: Occurrence) => void>>;
   readonly commands: Readonly<Record<string, CommandHandler>>;
+  /** Throws if the flow cannot work under these rules. Called once, before the first input. */
+  readonly checkRules?: (rules: EngineRules) => void;
 }

@@ -9,7 +9,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 1. `src/kernel/slices/<区分>.ts` の型を読む。型は置いてある。足りない項目は足してよいが、ほかの区分の型は変えない。
 2. `src/state/<区分>.ts` に状態のモジュール（適用・索引・`refs`・不変条件）と補助関数（§9）。見本は `people.ts`。
 3. `src/flows/<名前>.ts` に出来事とコマンドの処理。見本は `needs.ts`。
-4. `src/index.ts` で登録し、`OWNERLESS` と `PENDING` から自分の分を消す。消し忘れも消し過ぎも、起動の時に例外になる。
+4. `src/index.ts` で登録し、`OWNERLESS` と `PENDING` から自分の分を消す。消し忘れも消し過ぎも、起動の時に例外になる。足すのは `engineParts()` の `modules`・`flows` の行。登録表を自分で組む試験も `engineParts()` から作り、変える所だけ差し替える（区分が増えても書き直さなくてよい）。
 5. 試験は `test/<名前>.test.ts`。`npm run check` と `npm run check:mutants` の両方を通す。壊し方を自分の規則の分だけ `scripts/check-mutants.mjs` に足す。
 
 `index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。E2 の割り振りは [engine-e2-plan.md](engine-e2-plan.md)。
@@ -35,6 +35,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - 次の出来事: 条件を見ずに最小の鍵を選び、その番で条件が偽なら鍵を進めて繰り返す。
 - 条件が見る状態: `land.last_harvest_day`（買い戻し）、`market.release`（放出）、`market.bread_short_at`（緊急の売り。**直前の `bread` の板寄せが、町内の売りが残らず輸入の枠もある時に、その分を書く**）。
 - `day.person` の塊は並びの位置でなく **ID の連番 ÷ 256**（途中の増減で人を飛ばさない）。ほかの区画から移ってきた人の塊は未定。
+- 規則の設定は `ctx.rules`（経済・時刻・`human` = `human.json`）。設定と登録表がそろって初めて分かる検査は `Flow.checkRules` に書く。新しい世界でも続きからでも、runtime を作る時に走る。
 - まだ処理の無い種類は `PENDING`。起きるが、イベントは出ない。`travel.*` は町の中の場所の一覧が決まるまでここに置く。
 
 ## 5. 時計と稼働時間の期限
@@ -106,7 +107,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 ## 11. 走査の検査
 
 - `npm run check:layers`: import の向きが engine.md §2.1 の層に従う。`src/flows` に `.emit(` が無い。`src/state/X.ts` が出す型は自分の `appliers` にある。
-- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（約 30 秒。`check` には入っていない）。核か harness を変えた時と、区分を足した時に流す。
+- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（`-j 12` で 137 件・約 4 分。名前の一部で絞れる。`check` には入っていない）。核か harness を変えた時と、区分を足した時に流す。
 
 ## 12. 古いロットの片付け（日替わり・E2）
 

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { decodeState, encodeState, stateHash, SubmitResult, type CommandEnvelope, type EventEnvelope } from '@ai-nation/core';
-import { parseRules } from '@ai-nation/rules';
+import { parseHuman, parseRules } from '@ai-nation/rules';
 import { TypeCompiler } from '@sinclair/typebox/compiler';
 import { expect } from 'vitest';
 import {
@@ -11,6 +11,7 @@ import {
   processNext,
   restoreRuntime,
   type EngineInput,
+  type EngineRules,
   type EngineTransaction,
   type GenesisBody,
   type Runtime,
@@ -20,7 +21,7 @@ import {
 
 const read = (name: string): any =>
   JSON.parse(readFileSync(new URL(`../../../rules/first-town/${name}`, import.meta.url), 'utf8'));
-export const rules = parseRules(read('economy.json'), read('time.json'));
+export const rules: EngineRules = { ...parseRules(read('economy.json'), read('time.json')), human: parseHuman(read('human.json')) };
 export const RULES_VERSION = 'first-town@0.0.1';
 export const options = (more: Partial<RuntimeOptions> = {}): RuntimeOptions => ({
   registry: createRegistry(),
