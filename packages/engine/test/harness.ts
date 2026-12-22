@@ -34,7 +34,7 @@ export const options = (more: Partial<RuntimeOptions> = {}): RuntimeOptions => (
 export const DAY = 1440;
 export const at = (day: number, hour: number, minute = 0): number => day * DAY + hour * 60 + minute;
 
-type PersonInput = Partial<GenesisBody['people'][number]>;
+export type PersonInput = Partial<GenesisBody['people'][number]>;
 export const genesisBody = (people: PersonInput[]): GenesisBody => ({
   world_id: 'test',
   shard_id: 'shd_1',
@@ -42,6 +42,12 @@ export const genesisBody = (people: PersonInput[]): GenesisBody => ({
   seed: 'engine-test',
   name: 'Testville',
   people: people.map((p, i) => ({ name: `P${i + 1}`, nat: '1000', goods: {}, ...p })),
+});
+/** 規則どおりの最初の町（経済 §12）。人数・現金・在庫は規則が決める。 */
+export const townBody = (people: readonly { name?: string; meal_minute?: number }[] = []): GenesisBody => ({
+  ...genesisBody([]),
+  people: Array.from({ length: rules.economy.genesis.population }, (_, i) => ({ name: `P${i + 1}`, ...people[i] })),
+  town: { farm: 'Farm', bakery: 'Bakery', quarry: 'Quarry' },
 });
 export const per = (n: number): string => `per_${n}0001`;
 export const acc = (n: number): string => `acc_${n}0001`;
@@ -55,8 +61,9 @@ export class Script {
   private advances = 0;
   private actions = 0;
 
-  constructor(people: PersonInput[]) {
-    this.inputs.push({ input_no: 1, game_time: 0, kind: 'genesis', body: genesisBody(people) });
+  /** 人物だけの世界か、`townBody()` のような創設の中身。 */
+  constructor(start: PersonInput[] | GenesisBody) {
+    this.inputs.push({ input_no: 1, game_time: 0, kind: 'genesis', body: Array.isArray(start) ? genesisBody(start) : start });
   }
   private get next() {
     return { input_no: this.inputs.length + 1, game_time: this.now };
@@ -151,16 +158,23 @@ export function replayOnly(done: Run, opt = options()): Runtime {
 /** 進行の位置（入力の数で変わる）を除いた状態のハッシュ。 */
 export const economyHash = (state: ShardState): string => stateHash({ ...state, progress: null });
 
+/** 注文の受付番号は入力の番号なので、刻みを変えると変わる。比べる前に外す（順の違いは約定の違いに出る）。 */
+const withoutAcceptNo = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(withoutAcceptNo);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'accept_no').map(([k, v]) => [k, withoutAcceptNo(v)]));
+};
+
 /** コマンドの間を、刻みを変えて進める。経済の状態と、時計以外のイベントが同じになる。 */
 export function advanceShapes(
-  people: PersonInput[],
+  start: PersonInput[] | GenesisBody,
   end: number,
   commands: readonly { at: number; person: number; type: string; payload?: unknown }[],
   steps: readonly number[],
   opt = options(),
 ): void {
   const one = (step: number) => {
-    const s = new Script(people);
+    const s = new Script(start);
     const to = (minute: number): void => {
       if (s.now === 0) s.advance(0);
       while (s.now < minute) s.advance(Math.min(s.now + step, minute));
@@ -173,8 +187,8 @@ export function advanceShapes(
     const r = run(s.inputs, opt);
     const events = r.events
       .filter((e) => !e.type.startsWith('clock.'))
-      .map(({ seq: _, ...rest }) => rest);
-    return { hash: economyHash(r.rt.state), events, inputs: s.inputs.length };
+      .map(({ seq: _, ...rest }) => withoutAcceptNo(rest));
+    return { hash: economyHash(withoutAcceptNo(r.rt.state) as ShardState), events, inputs: s.inputs.length };
   };
   const [first, ...rest] = steps.map(one);
   if (!first) throw new Error('no steps');

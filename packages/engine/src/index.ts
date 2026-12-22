@@ -10,10 +10,12 @@ import { production as productionFlow } from './flows/production.ts';
 import type { ReadCtx } from './kernel/module.ts';
 import { buildRegistry, type EngineParts, type Registry } from './kernel/registry.ts';
 import type { ModuleSlice } from './kernel/state.ts';
+import { gov } from './state/gov.ts';
 import { labor } from './state/labor.ts';
 import { land } from './state/land.ts';
 import { mail } from './state/mail.ts';
 import { market } from './state/market.ts';
+import { orgs } from './state/orgs.ts';
 import { people } from './state/people.ts';
 import { production } from './state/production.ts';
 import { relief } from './state/relief.ts';
@@ -39,8 +41,6 @@ export const PENDING: readonly string[] = [
 
 /** Slices whose module is not there yet. */
 export const OWNERLESS: readonly ModuleSlice[] = [
-  'orgs',
-  'gov',
   'plans',
 ];
 
@@ -53,7 +53,7 @@ export interface Extras {
 
 /** All parts of the engine. Tests put their own next to these. */
 export const engineParts = ({ facts, isPlace }: Extras = {}): EngineParts => ({
-  modules: [people, social, land, market, labor, production, relief, mail],
+  modules: [people, social, land, market, labor, production, relief, orgs, gov, mail],
   flows: [needs, persons(facts), marketFlow, laborFlow, productionFlow, farming, ...(isPlace ? [travel(isPlace)] : [])],
   mail: (ctx, input) => takeMail(ctx, input, {}),
   genesis,

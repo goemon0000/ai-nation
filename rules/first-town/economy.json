@@ -91,6 +91,7 @@
   },
   "genesis": {
     "population": 30,
+    "shares_per_person": 10,
     "cash": {
       "per_person": "2000",
       "farm": "150000",

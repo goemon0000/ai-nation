@@ -20,7 +20,7 @@ const town: StateModule<'gov'> = {
   slice: 'gov',
   appliers: {
     'test.town@1': (own, e) => {
-      own.town = { id: e.data.id as string, name: 'T', acc: e.data.acc as string };
+      own.town = { id: e.data.id as string, name: 'T', acc: e.data.acc as string, newcomer_hold: null };
     },
   },
   derive: () => null,

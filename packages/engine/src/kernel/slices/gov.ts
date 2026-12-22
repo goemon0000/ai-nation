@@ -5,6 +5,8 @@ export interface Town {
   id: string;
   name: string;
   acc: string;
+  /** Money on the account of the town kept for people who come later; null = all given out. */
+  newcomer_hold: string | null;
 }
 
 export interface Term {

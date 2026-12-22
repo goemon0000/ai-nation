@@ -19,7 +19,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - お金は**状態では bigint、イベントの `data` では十進の文字列**。保存と復元は core の `encodeState`・`decodeState` が行う。適用関数で `BigInt(…)` に変える。
 - 索引を持つ区分は `people`・`market`・`labor`。ほかは `null`（`derive: () => null`）。足す時は `derived.ts` の `Indexes` に 1 行と、空の値。
 - `index`（型ごとに索引を進める）と `refs`（予定の種類ごとに、指す先が在るかを答える）は任意。予定の種類を使う区分は `refs` が要る。1 つの種類に答える区分は 1 つだけ。
-- 注文の受付番号は入力の番号。時計の刻みを変えると値が変わるので、注文のある試験は `advanceShapes` を使わず、番号以外を比べる（見本は `market.test.ts`）。
+- 注文の受付番号は入力の番号で、時計の刻みを変えると値が変わる。`advanceShapes` は受付番号を外して比べる（順の違いは約定の違いに出る）。
 - harness は、進めた索引と `derive(state)` で作り直した索引を毎取引比べる。
 
 ## 3. emit
@@ -82,8 +82,8 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:spoil` へ。状態は変えない） | labor・spoilage |
 | `plans` | `setPlan`・`openDay`・`endPlan`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`dropTasks` | plans・market・labor |
 | `relief` | `openReliefDay`・`grantRation`・`recordShortfall`・`useRation`・`returnRations`・`closeReliefDay`・`recordTransfer`・`dropTransfers` | needs・market・orgs |
-| `orgs` | `foundOrg`・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
-| `gov` | `foundTown`・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen` | gov・genesis |
+| `orgs` | `foundOrg`・`endowOrg`（初期の資金・財・持分。創設だけ。公開しないので `foundOrg` と別のイベント。同じ取引で続けて呼ぶ）（ここまで済）・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
+| `gov` | `foundTown`（済）・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen` | gov・genesis |
 | `mail` | `sendMail`・`acceptMail`・`rejectMail`・`settleMail`・`returnMail` | mail |
 
 - `recordActual(ctx, origin, qty, amt)`: `origin` が null なら何もしない。約定と産出を確定する流れが、同じ取引で呼ぶ。
@@ -103,13 +103,13 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `production` | 進行中の生産の勤務が在り、設備の今日の量が 1 日の上限以下 |
 | `plans` | 閉じたタスクに予定が残らない。手順の名前が `isStepName` に合う |
 | `relief` | `imported` = 緊急輸入で受けた人の数。`transfers` は 90 日分まで |
-| `orgs` | 持分は 1 以上の整数。総会の票は名簿の人だけ、除かれた人は入れない |
-| `gov` | 評議員は重ならない。票は評議員だけ。予算のある施策の予約が在る |
+| `orgs` | 持分のある人が 1 人以上。持分と分配の名簿の口数は 1 以上の整数で、持ち主は在る人物か町。E3 で足す: 総会の票は名簿の人だけ、除かれた人は入れない |
+| `gov` | 町と法は両方在るか両方無い。新規参加の基金の予約が町の口座に在る。E3 で足す: 評議員は重ならない。票は評議員だけ。予算のある施策の予約が在る |
 
 ## 11. 走査の検査
 
 - `npm run check:layers`: import の向きが engine.md §2.1 の層に従う。`src/flows` に `.emit(` が無い。`src/state/X.ts` が出す型は自分の `appliers` にある。
-- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（`-j 12` で 345 件・約 5 分。名前の一部で絞れる。`check` には入っていない）。名前の頭（`market:` など）に対応する試験を `LIKELY` に書くと、それを先に 1 本だけ流す。核か harness を変えた時と、区分を足した時に流す。
+- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（`-j 12` で 390 件・約 5 分。名前の一部で絞れる。`check` には入っていない）。名前の頭（`market:` など）に対応する試験を `LIKELY` に書くと、それを先に 1 本だけ流す。核か harness を変えた時と、区分を足した時に流す。
 
 ## 12. 古いロットの片付け（日替わり・E2）
 

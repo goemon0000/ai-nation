@@ -96,6 +96,8 @@ export const EconomyJson = obj({
   }),
   genesis: obj({
     population: Pos,
+    /** Of each business. */
+    shares_per_person: Pos,
     cash: obj({
       per_person: Amount,
       farm: Amount,
@@ -228,6 +230,7 @@ function crossCheck(e: EconomyRules, t: TimeRules): string[] {
   const c = g.cash;
   const issued = c.per_person * BigInt(g.population) + c.farm + c.bakery + c.quarry + c.town + c.merchant + c.newcomer_fund;
   check(issued === g.total_issue, `genesis.total_issue != sum of accounts (${issued})`);
+  check(g.private_bread % g.population === 0, 'private_bread cannot be divided among the people');
   check(e.public_works.town_cash_floor === c.town, 'public_works.town_cash_floor != genesis.cash.town');
   check(g.private_wheat_kg <= g.private_wheat_capacity_kg, 'private wheat exceeds capacity');
   check(g.town_wheat_kg <= g.town_wheat_capacity_kg, 'town wheat exceeds capacity');

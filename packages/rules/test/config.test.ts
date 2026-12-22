@@ -52,6 +52,7 @@ describe('parseRules', () => {
     ['tend_slots_max_per_day', (e) => (e.production.farm.tend_slots_max_per_day = 15)],
     ['above_market_bp', (e) => (e.relief.above_market_bp = 9999)],
     ['parcels.total', (e) => (e.parcels.spare = 3)],
+    ['private_bread', (e) => (e.genesis.private_bread = 91)],
     ['slot_minutes', (e) => (e.labor.slot_minutes = 10)],
     ['weather.normal', (e) => (e.weather.normal[0].weight_bp = 2499)],
     ['forecast_classes', (e) => (e.weather.forecast_classes[4].max_coef_bp = 11999)],

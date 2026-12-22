@@ -43,7 +43,7 @@ A への補足: `market.batch` の `bread_emergency` は、第 2 波まで何も
 
 取り込みの後、次の順に進める。1 が済めば 2〜4 は並列にできる。
 
-1. 創設に町・土地・設備・組織・行商人の口座を足す（`flows/genesis.ts`、経済 §12）。
+1. （済）創設に町・土地・設備・組織・行商人の口座を足す（`flows/genesis.ts`、経済 §12）。試験は harness の `townBody()` で規則どおりの町を作れる。
 2. `shift.end` から先: 産出・世話・種まき・売り注文、設備の稼働（B と C の間）。
 3. needs の残り: `relief.assess`、食事の時の再判定、`day.close` の返却、`bread_emergency` の板寄せと `grantRation`。
 4. `flows/spoilage.ts`: `day.spoil`。結び付いた予約と注文を `shrinkOrders` で同じ取引で減らす。空になったロットは `retire`（engine-impl.md §12）。パンが腐るので、needs と runtime の試験の期待値が変わる。
@@ -60,12 +60,11 @@ A への補足: `market.batch` の `bread_emergency` は、第 2 波まで何も
 - **勤務の中断**: 早退は `{ cancel: [s.no] }`、欠勤は `skipShift(…, 'absent')`、事業体の清算と離脱は `endWork(…, 'employer_gone')`。呼ぶ所がまだ無い。
 - **救済**: `relief.assess` から `openReliefDay`。食事は `ate` の後で `useRation`。`day.close` は `returnRations` → `closeReliefDay` → `dropTransfers` の順。
 - **市場**: `market.batch` の `bread_emergency` と `wheat_buyback` は何もしない。前者は `grantRation`（payer は `person`）と注文の予約の始末、後者は `buyBackWheat(ctx, terms)` をつなぐ。`day.expire` から `closeOrders`、`day.spoil` から `shrinkOrders`、放出の量を決める流れから `setRelease`。
-- **創設**: 町・区画・設備の用意、`openPeddler`、地代の徴収。
 - **腐敗**: 市場へ出す予約（`hold`）と、輸送中のロットの分も数える。
 
 ### E3 以降
 
-- **組織と町**: 組織・町の名での注文（権限）、売上税、`plans.recordActual`、報酬の中央値と 150% の承認（organizations.md §6。今は `manager_pay_cap` が未設定なら経営者は自社で働けない）、判断のタスク、照合されなかった理由の通知、救済の不足の町への通知と議題への掲載。
+- **組織と町**: 創設の選任の総会（`openMeeting`）、「創設の人物は有権者として始まる」（authority.md §5.3）、地代の徴収（今は 0。季節の最初の日）、組織・町の名での注文（権限）、売上税、`plans.recordActual`、報酬の中央値と 150% の承認（organizations.md §6。今は `manager_pay_cap` が未設定なら経営者は自社で働けない）、判断のタスク、照合されなかった理由の通知、救済の不足の町への通知と議題への掲載。
 - **輸入**: 輸入の枠の判定、行商人の買付予算の調整。
 - **保管容量**: 収穫の時だけ見る。買い入れと産出では見ていない。収穫の前日に、容量を超える見込みを本人へ知らせる出来事が表に無い。
 - **人物**: `DayFacts` の読み手（work・contacts・promises・moods・life・experience・needs・risk）。体の締めは仕様では `day.close`（`labor.capacity` より前）なので、`body.enabled` を入れる前に移す。死の後始末（勤務・契約・注文・区画・役職・相続・公表・救済の移転の記録）。場所の一覧（`isPlace`。無い間は `travel.*` が `PENDING`）、移動の制限と取消。人間が人格の段を選ぶ入力口。`town_travel_minutes` の下限を 1 に。1 人あたりの状態が平均 941 バイト（目安の 400 を超える）。

@@ -313,7 +313,7 @@ describe('settling', () => {
       return () => run(one().send(gift('300')).take(1, rejected(1)).inputs.slice(s.inputs.length), off, rt);
     };
     const gone = (state: ShardState): void => void delete state.people.persons[per(1)];
-    const town = (state: ShardState): void => void (state.gov.town = { id: 'gov_10001', name: 'T', acc: acc(2) });
+    const town = (state: ShardState): void => void (state.gov.town = { id: 'gov_10001', name: 'T', acc: acc(2), newcomer_hold: null });
     expect(waiting(gone)).toThrow('there is no town');
     const { rt, events } = waiting((state) => (gone(state), town(state)))();
     expect([has(rt, acc(1)), has(rt, acc(2)), has(rt, TRANSIT)]).toEqual([700n, 1300n, 0n]);
@@ -328,7 +328,7 @@ describe('settling', () => {
       const sent = () => one().command(1, 'test.open', { owner }).send(gift('300', { from: 4 }));
       const { rt } = run(sent().inputs, off);
       if (owner === 'org_10001') rt.state.orgs.orgs[owner] = { id: owner, acc: acc(4) } as never;
-      rt.state.gov.town = { id: 'gov_10001', name: 'T', acc: owner === 'gov_10001' ? acc(4) : acc(2) };
+      rt.state.gov.town = { id: 'gov_10001', name: 'T', acc: owner === 'gov_10001' ? acc(4) : acc(2), newcomer_hold: null };
       run(sent().take(1, rejected(1)).inputs.slice(sent().inputs.length), off, rt);
       expect(has(rt, acc(4))).toBe(500n);
     }

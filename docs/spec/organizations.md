@@ -96,7 +96,7 @@
 - **町の暫定事業**: 町で最後の窓・採石場・農地の利用権を持つ事業体が解散・清算した時は、町が設備を引き継ぎ、**その事業体の代行計画を町の口座で動かす**（time.md §5。議会も町長も居なくても生産が止まらないように）。町が持つ間の利益は町の口座に入る。議会は新しい事業体を作る議案（町の出資）を出せる（自動の議題）。
 
 ## 11. イベント
-`org.founded`（創設・口数・初期の名簿）、`org.shares_transferred`（譲渡元・先・口数・対価）、`org.meeting_opened` / `org.vote_cast`（中身は締切まで封印）/ `org.meeting_closed`（口数の集計・結果）、`org.manager_appointed` / `org.manager_removed` / `org.manager_resigned`、`org.payout_ratio_set`、`org.distributed`（総額・1 人ごとの額・税）、`org.capital_increased`、`org.dissolved`。
+`org.founded`（創設。名前・種類・口座だけで、公開）、`org.endowed`（初期の資金・財・持分の名簿。その事業体だけに見せる）、`org.shares_transferred`（譲渡元・先・口数・対価）、`org.meeting_opened` / `org.vote_cast`（中身は締切まで封印）/ `org.meeting_closed`（口数の集計・結果）、`org.manager_appointed` / `org.manager_removed` / `org.manager_resigned`、`org.payout_ratio_set`、`org.distributed`（総額・1 人ごとの額・税）、`org.capital_increased`、`org.dissolved`。
 
 ## 12. 試験
 | # | 試験 | 合格の条件 |
