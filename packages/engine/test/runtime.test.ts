@@ -1,14 +1,16 @@
 // 入力の列・再開・再生・時計（time.md §10 の 1・2・3・11・13）。
-import { stateHash, type CommandEnvelope } from '@ai-nation/core';
+import { canonicalJson, Prng, stateHash, type CommandEnvelope } from '@ai-nation/core';
+import { EXT } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';
 import { genesis, GenesisBody } from '../src/flows/genesis.ts';
 import { needs } from '../src/flows/needs.ts';
 import { brokenInvariants, createRuntime, PENDING, processNext, restoreRuntime, type EngineInput } from '../src/index.ts';
+import { frozenCopy } from '../src/kernel/data.ts';
 import { accept, defineCommand, type Ctx, type Flow, type NewEvent } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
 import { people } from '../src/state/people.ts';
-import { advanceShapes, at, bnd, crashEverywhere, genesisBody, options, per, replayOnly, run, Script } from './harness.ts';
+import { acc, advanceShapes, at, bnd, crashEverywhere, genesisBody, options, per, replayOnly, run, Script } from './harness.ts';
 
 const TOWN = [
   { meal_minute: 0, goods: { bread: 2 } },
@@ -143,6 +145,7 @@ const tester: Flow = {
     'test.wait': act((ctx, p) => ctx.emit(note({ sched: { wait: [{ due_ms: p.due_ms, kind: 'task.deadline', ref: 'x' }] } }))),
     'test.plan': act((ctx, p) => ctx.emit(note({ sched: { add: [{ at: p.at, kind: p.kind ?? 'task.deadline', ref: 'x' }] } }))),
     'test.emit': act((ctx, p) => ctx.emit(note(p))),
+    'test.draw': act((ctx, p) => ctx.emit(note({ data: { drawn: ctx.rng(p.purpose, ...p.keys).nextU32() } }))),
     'test.peek': defineCommand(Any, {
       budget: 'action',
       check: (ctx) => accept((ctx as Ctx).emit(note())),
@@ -229,6 +232,56 @@ describe('mistakes of a flow', () => {
       plain(ctx, no);
     };
     expect(() => run(s.inputs, opt)).toThrow('must mark it as done');
+  });
+});
+
+describe('what a flow sees and writes', () => {
+  it('draws from the seed, the day, the occurrence or command, and the purpose', () => {
+    const s = new Script([{}]).advance(at(2, 5)).command(1, 'test.draw', { purpose: 'luck', keys: ['a'] });
+    s.command(1, 'test.plan', { at: at(3, 1) }).advance(at(3, 1));
+    const opt = testOptions();
+    handler = (ctx, no) => void ctx.emit(note({ sched: { done: no }, data: { drawn: ctx.rng('luck', 'a').nextU32() } }));
+    const drawn = run(s.inputs, opt).events.flatMap((e) => ('drawn' in e.data ? [e.data['drawn']] : []));
+    const draw = (gameDay: number, phase: string) =>
+      Prng.stream({ worldSeed: 'engine-test', gameDay, phase, purpose: canonicalJson(['luck', 'a']) }).nextU32();
+    // 予定の番号 1 は食事、2・3 は翌日と翌々日の食事
+    expect(drawn).toEqual([draw(2, 'command:3'), draw(3, `task.deadline:${at(3, 1)}:4`)]);
+  });
+
+  it('tells a person only the events that the person may see', () => {
+    const s = new Script([{}, {}]).advance(1);
+    for (const visibility of ['public', `self:${per(1)}`, `self:${per(2)}`, `parties:${per(1)},${per(2)}`, `parties:${per(2)},${per(3)}`, 'admin']) {
+      s.command(1, 'test.emit', { visibility });
+    }
+    // 自分宛の command.handled は必ず入る
+    expect(run(s.inputs, testOptions()).results.map((r) => r.events?.length)).toEqual([2, 2, 1, 2, 1, 1]);
+  });
+
+  it('refuses the commands of a binding that has ended', () => {
+    const { rt } = run(new Script([{ goods: { bread: 1 } }]).inputs);
+    (rt.state.people.bindings[bnd(1)] as { active: boolean }).active = false;
+    const s = new Script([{}]).command(1, 'person.eat');
+    expect(run(s.inputs.slice(1), options(), rt).results[0]?.error?.code).toBe('BINDING_STALE');
+  });
+
+  it('writes only plain data that nobody can change afterwards', () => {
+    for (const bad of [0.5, -0, NaN, 2 ** 53, 1n, undefined, new Date(0), { a: undefined }, { $x: 1 }]) {
+      expect(() => frozenCopy({ list: [bad] }), String(bad)).toThrow('data.list[0]');
+    }
+    const mine = { list: [{ n: 1 }] };
+    const copy = frozenCopy(mine) as typeof mine;
+    mine.list.push({ n: 2 });
+    expect(copy).toEqual({ list: [{ n: 1 }] });
+    for (const x of [copy, copy.list, copy.list[0]]) expect(Object.isFrozen(x)).toBe(true);
+  });
+
+  it('eats the oldest bread that is not held', () => {
+    const give = (asset: string) => ({ op: 'post', asset, legs: [[EXT.produce, '-2'], [acc(1), '2']] });
+    const hold = { op: 'hold', id: 'hld_10001', acc: acc(1), asset: 'bread:0', amt: '1', purpose: 'test' };
+    const s = new Script([{ goods: { bread: 2 } }]).advance(1);
+    s.command(1, 'test.emit', { alloc: ['hld_10001'], ledger: [give('bread:1'), hold] }).advance(at(1, 20));
+    const left = run(s.inputs, testOptions()).rt.state.ledger.balances[acc(1)];
+    expect([left?.['bread:0'], left?.['bread:1']]).toEqual([1n, 1n]);
   });
 });
 

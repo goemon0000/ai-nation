@@ -85,6 +85,11 @@ describe('occurrence table', () => {
   });
 });
 
+it('puts a planned occurrence between the recurring ones of its minute', () => {
+  const kinds = run(new Script([{ meal_minute: 45 }]).advance(45).inputs).txs.filter((t) => t.game_time === 45).map((t) => t.kind);
+  expect(kinds.filter((k) => k.includes('.') && !k.startsWith('advance'))).toEqual(['person.meal', 'guard.check']);
+});
+
 describe('registry', () => {
   const parts: EngineParts = { modules: [people], flows: [needs], genesis, genesisBody: GenesisBody, pending: PENDING };
 
