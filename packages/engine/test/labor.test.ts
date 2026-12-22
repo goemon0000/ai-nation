@@ -9,7 +9,7 @@ import { buildRegistry } from '../src/kernel/registry.ts';
 import { changeHunger, people } from '../src/state/people.ts';
 import { acc, advanceShapes, at, crashEverywhere, economyHash, options, per, replayOnly, rules, run, Script, type Run } from './harness.ts';
 
-/** 町・事業体・救済は、ほかの担当の部品ができるまで試験用の物で置く。 */
+/** 町と事業体は、ほかの担当の部品ができるまで試験用の物で置く。救済はその日の一覧だけを置く。 */
 const holder = (slice: 'gov' | 'orgs' | 'relief', type: string, apply: (own: any, d: any) => void): StateModule =>
   ({ slice, appliers: { [type]: (own: any, e: EventEnvelope) => apply(own, structuredClone(e.data)) }, derive: () => null, invariants: () => [] }) as any;
 const TOWN = 'gov_10001';
@@ -25,7 +25,8 @@ const orgs = holder('orgs', 'test.org@1', (own, d) => {
   own.orgs[d.id] = { ...d, manager_pay_cap: d.cap === null ? null : BigInt(d.cap) };
 });
 const relief = holder('relief', 'test.relief@1', (own, d) => {
-  own.today = { day: d.day, kept: {}, short: Object.fromEntries(d.who.map((p: string) => [p, 1])) };
+  // 自分で買った人（`bought`）は、取り置きはあっても救済の対象ではない
+  own.today = { day: d.day, eligible: d.who, kept: Object.fromEntries((d.bought ?? []).map((p: string) => [p, {}])), short: {} };
 });
 
 const id = (x: string) => x as ReturnType<Ctx['peek']>;
@@ -66,7 +67,7 @@ const acts: Record<string, (ctx: Ctx, p: any) => void> = {
         : [{ op: 'open', acc: a, owner: ORG, kind: 'entity' }, { op: 'post', asset: NAT, legs: [[EXT.issue, `-${nat}`], [a, nat]] }],
     });
   },
-  relief: (ctx, { who, day = 0 }) => void ctx.emit({ type: 'test.relief@1', visibility: 'admin', data: { who, day } }),
+  relief: (ctx, { who, day = 0, bought = [] }) => void ctx.emit({ type: 'test.relief@1', visibility: 'admin', data: { who, day, bought } }),
   hunger: (ctx, { who, hunger }) => changeHunger(ctx, [[who, hunger]]),
   money: (ctx, { to, amt }) => void note(ctx, { ledger: [{ op: 'post', asset: NAT, legs: [[EXT.issue, `${-BigInt(amt)}`], [to, amt]] }] }),
   leave_early: (ctx, { shift, worked }) => {
@@ -362,7 +363,7 @@ describe('公共事業', () => {
     expect([held(after), nat(after, town)]).toEqual([[400n], 460n]);
   });
 
-  it('救済が足りない人、割り当ての無い人、所得の少ない人の順に配る', () => {
+  it('救済の対象の人、割り当ての無い人、所得の少ない人の順に配る', () => {
     const s = works().command(1, 'job.offer', body({ start_minute: 60, slots: 4 })).command(3, 'job.apply', apply(JOB));
     s.advance(at(0, 1)).command(1, 'test.relief', { who: [per(4)] }).command(1, 'job.offer', body({ openings: 3 }));
     for (const n of [2, 3, 4]) s.command(n, 'job.apply', wish());
@@ -383,6 +384,8 @@ describe('公共事業', () => {
     expect(both(0, (s, one) => s.command(1, 'test.relief', { who: [per(one)] }))).toEqual([per(2), per(3)]);
     const [a, b] = both(0, (s, one) => s.command(1, 'test.relief', { who: [per(one)], day: 1 }));
     expect(a).toBe(b); // 今日の救済でなければ抽選のまま
+    const [c, d] = both(0, (s, one) => s.command(1, 'test.relief', { who: [], bought: [per(one)] }));
+    expect(c).toBe(d); // 緊急の売りで自分で買った人も
     // 昨日 200 を得た人は、今日 100 の割り当てがある人より先
     const worked = both(1, (s, one, other) => {
       s.command(1, 'job.offer', body({ start_minute: 120, slots: 8 })).command(other, 'job.apply', apply(JOB)).advance(at(0, 5));

@@ -132,7 +132,7 @@ function applicantOf(ctx: ReadCtx, person_id: string, day: number): Applicant {
     previous_employer: previous_employer[person_id] ?? null,
     capacity_slots: capacity[person_id] ?? ctx.rules.economy.labor.slots_per_day,
     commitments: commitmentsOf(ctx, person_id, day, shifts),
-    relieved: relief?.day === day && (relief.kept[person_id] !== undefined || relief.short[person_id] !== undefined),
+    relieved: relief?.day === day && relief.eligible.includes(person_id),
     assigned_today: shifts.some((s) => s.day === day) || workedToday(ctx, person_id, day) > 0,
     income: incomeOf(ctx, person_id, day, shifts),
   };

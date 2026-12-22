@@ -6,10 +6,12 @@ export type RationSource = 'town_stock' | 'emergency_import';
 
 export interface ReliefDay {
   day: number;
+  /** Who was in need that day, in the order of the IDs; with those who got nothing. */
+  eligible: string[];
   /** Person -> the bread kept for them, until they eat it or `day.close` gives it back. */
   kept: Record<string, { source: RationSource; hold: string }>;
   /** Person -> why there was nothing for them. */
-  short: Record<string, ReliefShortReason>;
+  short: Record<string, ReliefShortReason[]>;
 }
 
 export interface ReliefSlice {

@@ -8,6 +8,8 @@ export interface Crop {
   /** Tended on `today`; there is a limit per day. */
   today: number;
   today_slots: number;
+  /** Tended on the day before `today`: a night shift counts for the day it began. */
+  day_before_slots: number;
   /** Number of the planned `crop.harvest`. */
   harvest_no: number;
 }
@@ -17,6 +19,8 @@ export interface Parcel {
   /** Who may use it; null = nobody rents it from the town. */
   holder: string | null;
   crop: Crop | null;
+  /** Wheat of the holder held as seed for the next crop. */
+  seed_hold: string | null;
 }
 
 export interface LandSlice {
