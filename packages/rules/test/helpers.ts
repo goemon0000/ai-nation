@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { Prng, tiebreakKey } from '@ai-nation/core';
-import { parseRules, type AuctionOrder, type LotKey } from '../src/index.ts';
+import { parseHuman, parseRules, type AuctionOrder, type LotKey } from '../src/index.ts';
 
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../rules/first-town/${name}`, import.meta.url), 'utf8'));
 export const economyJson = (): any => read('economy.json');
 export const timeJson = (): any => read('time.json');
+export const humanJson = (): any => read('human.json');
+export const human = parseHuman(humanJson());
 export const rules = parseRules(economyJson(), timeJson());
 export const eco = rules.economy;
 

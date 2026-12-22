@@ -41,9 +41,9 @@
 出典と計算は lit-body.md。【調整】は設計値。スイッチは `body.enabled` 1 つ。**切っている間は経済 §4 の `hunger` と 1 日 1 個のまま**。入れる時は、食事・救済・備え・労働枠・町の代行を**同時に**この節へ切り替える（経済 0.3）。混ぜると、2 個要る人が 1 個で救済の対象外になるなどの食い違いが出る。
 
 ### 3.1 状態
-`body = { age_at_creation, created_day, energy_kcal, last_need, loss_milli_bp, fast_days, refeed: null | { stage, left }, work_min7[7], today: { met_min, work_min }, sleep_debt, sickness: null | { disease_id, stage, days_left } }`
+`body = { age_at_creation, created_day, energy_kcal, last_need, loss_milli_bp, fast_days, refeed: null | { stage, left }, work_min7[7], today: { met_min, work_min, eaten }, sleep_debt, sickness: null | { disease_id, stage, days_left } }`
 
-- `today` は確定した活動から足していく（枠を毎日なめ直さない）。
+- `today` は確定した活動から足していく（枠を毎日なめ直さない）。`met_min` は Σ 仕事の分 × (met100 − 130)、`eaten` はその日に食べた個数（1 日 2 個までの判定に使う）。
 - 日をまたぐ勤務は、**体の計算だけ実際の時刻で日ごとに分ける**。`day.close` は続いている勤務の 00:00 までの分を数え、`shift.end` は残りだけを足す。賃金と産出は今までどおり始まった日の勤務の物。
 
 ### 3.2 食事とエネルギー
@@ -181,7 +181,7 @@
 
 ## 11. 試験
 1. 抽選: 4 万人で平均・SD・因子どうしの相関が狙いの範囲（相関のずれ .02 以内。年齢の傾きを足す前の値で測る）。人間の指定が無い初期の抽選だけで測る。同じ種で同じ値。
-2. 年の変化: 50 年回して SD が広がり続けない。上下限に張りつく割合が 1% 未満。
+2. 年の変化: 50 年回して SD が広がり続けない。上下限に張りつく割合が 1% 未満（1 と同じく、年齢の傾きを足す前の値で測る。足した後は、80 歳の情緒安定だけ約 3% が上限に届く）。
 3. 薄れる値: 毎日読んでも、最後に 1 回読んでも同じ値。小さい値が永久に残らない・急に 0 にならない。
 4. 人格を変えても、AI の指示がある日の結果（賃金・約定・生産）が 1 つも変わらない。
 5. 入力に国籍・性別・モデル名が無いこと（型で持たせない）。

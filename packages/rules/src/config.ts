@@ -1,14 +1,11 @@
 // ルール設定の型・検査・bigint 化。ファイルは読まない（呼ぶ側が JSON を渡す）。
 
 import { DAYS_PER_SEASON, MINUTES_PER_DAY, applyBp, parseMoney } from '@ai-nation/core';
-import { Type, type Static, type TProperties, type TSchema } from '@sinclair/typebox';
-import { Value } from '@sinclair/typebox/value';
+import { Type, type Static, type TSchema } from '@sinclair/typebox';
+import { Bp, Nat, Pos, deepFreeze, obj, schemaProblems, type DeepReadonly } from './schema.ts';
 
-const obj = <T extends TProperties>(p: T) => Type.Object(p, { additionalProperties: false });
-const MAX_SAFE = 9007199254740991;
-const Nat = Type.Integer({ minimum: 0, maximum: MAX_SAFE });
-const Pos = Type.Integer({ minimum: 1, maximum: MAX_SAFE });
-const Bp = Type.Integer({ minimum: 0, maximum: 10000 });
+export type { DeepReadonly } from './schema.ts';
+
 /** 100% を超えうる倍率。 */
 const Mult = Type.Integer({ minimum: 0, maximum: 1000000 });
 const Amount = Type.String({ pattern: '^(0|[1-9][0-9]{0,29})$' });
@@ -163,20 +160,6 @@ export class RulesConfigError extends Error {
   }
 }
 
-export type DeepReadonly<T> = T extends readonly (infer U)[]
-  ? readonly DeepReadonly<U>[]
-  : T extends object
-    ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
-    : T;
-
-function deepFreeze<T>(v: T): DeepReadonly<T> {
-  if (typeof v === 'object' && v !== null) {
-    for (const x of Object.values(v)) deepFreeze(x);
-    Object.freeze(v);
-  }
-  return v as DeepReadonly<T>;
-}
-
 type PerGood<T> = { wheat: T; bread: T; material: T };
 const moneyPerGood = (g: PerGood<string>): PerGood<bigint> => ({
   wheat: parseMoney(g.wheat),
@@ -291,10 +274,6 @@ function crossCheck(e: EconomyRules, t: TimeRules): string[] {
   check(batch !== undefined && s.buyback_minute % batch.period === batch.offset, 'season_end.buyback_minute must be a market batch');
   check(t.plans.expiry_notice_days <= t.plans.max_days, 'expiry_notice_days > max_days');
   return bad;
-}
-
-function schemaProblems(schema: TSchema, v: unknown, name: string): string[] {
-  return [...Value.Errors(schema, v)].map((x) => `${name}${x.path}: ${x.message}`);
 }
 
 /** 2 つの JSON（JSON.parse 済みの値）を検査し、金額を bigint にした凍結済みの設定を返す。 */
