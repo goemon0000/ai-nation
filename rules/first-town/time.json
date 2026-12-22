@@ -1,0 +1,39 @@
+{
+  "ruleset": "first-town/time",
+  "spec_version": "0.3.7",
+  "clock": {
+    "real_ms_per_game_day": 21600000,
+    "advance_step_minutes": 1,
+    "outage_gap_ms": 60000,
+    "min_speed_bp": 1000
+  },
+  "recurring": [
+    { "name": "day_rollover", "period": 1440, "offset": 0 },
+    { "name": "peddler_refill", "period": 360, "offset": 0 },
+    { "name": "market_batch", "period": 60, "offset": 0 },
+    { "name": "labor_batch", "period": 60, "offset": 30 },
+    { "name": "guard_check", "period": 60, "offset": 45 }
+  ],
+  "season_end": { "harvest_minute": 1200, "buyback_minute": 1260, "close_minute": 1320 },
+  "market": { "order_max_days": 7, "manual_ops_per_batch": 2, "reference_window_days": 7 },
+  "plans": { "max_days": 14, "expiry_notice_days": 5, "max_steps": 12, "max_guards": 8 },
+  "person_default": { "bread_stock_target": 2, "bread_buy_qty": 1, "bread_limit_bp": 12000 },
+  "proxy": {
+    "job_days": 1,
+    "shift_slots": 4,
+    "shift_start_step_minutes": 60,
+    "shift_starts": {
+      "bake": { "first_minute": 240, "last_minute": 540 },
+      "other": { "first_minute": 420, "last_minute": 1080 }
+    },
+    "income_window_days": 7,
+    "bakery_wheat_target_days": 3,
+    "bakery_wheat_limit_bp": 11000,
+    "bakery_bread_markup_bp": 11000,
+    "payout_bp": 5000
+  },
+  "distribution": { "working_capital_days": 30 },
+  "quotas": { "actions_per_day": 48, "speech_per_day": 24 },
+  "decision_task": { "deadline_uptime_ms": 108000000 },
+  "daily": { "default_meal_minute": 1140, "town_travel_minutes": 15 }
+}

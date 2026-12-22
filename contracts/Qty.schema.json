@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai-nation:contract:1:Qty",
+  "title": "Qty",
+  "description": "quantity in the unit of the good",
+  "maximum": 9007199254740991,
+  "minimum": 0,
+  "type": "integer"
+}

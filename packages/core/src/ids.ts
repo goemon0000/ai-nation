@@ -17,6 +17,7 @@ export const ID_PREFIXES = [
   'job',
   'ctr', // contract
   'ord', // market order
+  'hld', // hold (reservation in the ledger)
   'tsk', // task
   'plan', // standing plan
   'gov', // town (municipality)
@@ -58,13 +59,33 @@ export function shardOrdinal(shardId: string): number {
   return Number(m[1]);
 }
 
-export function allocateId(counters: IdCounters, prefix: IdPrefix, shardId: string): EntityId {
-  const ord = shardOrdinal(shardId);
-  const next = (counters[prefix] ?? 0) + 1;
-  const n = next * SHARD_SLOTS + ord;
+/**
+ * The ID that would be allocated next, without changing the counters. `offset` looks further
+ * ahead (0 = the next one, 1 = the one after it), for events that create several entities.
+ */
+export function peekId(counters: Readonly<IdCounters>, prefix: IdPrefix, shardId: string, offset = 0): EntityId {
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new RangeError(`bad id offset: ${offset}`);
+  const n = ((counters[prefix] ?? 0) + 1 + offset) * SHARD_SLOTS + shardOrdinal(shardId);
   if (!Number.isSafeInteger(n) || n > MAX_ENTITY_NUMBER) throw new Error(`id counter overflow: ${prefix}`);
-  counters[prefix] = next;
   return `${prefix}_${n}`;
+}
+
+/**
+ * Advance the counter past `id`, a new ID written in an event (ADR-0014 §3 `alloc`).
+ * Throws, leaving the counters as they were, unless it is exactly the next ID of this shard.
+ */
+export function advanceId(counters: IdCounters, id: EntityId, shardId: string): void {
+  if (!isEntityId(id)) throw new Error(`bad entity id: ${id}`);
+  const prefix = id.slice(0, id.indexOf('_')) as IdPrefix;
+  const expected = peekId(counters, prefix, shardId);
+  if (id !== expected) throw new Error(`id out of sequence: got ${id}, expected ${expected}`);
+  counters[prefix] = (counters[prefix] ?? 0) + 1;
+}
+
+export function allocateId(counters: IdCounters, prefix: IdPrefix, shardId: string): EntityId {
+  const id = peekId(counters, prefix, shardId);
+  counters[prefix] = (counters[prefix] ?? 0) + 1;
+  return id;
 }
 
 /** The shard that allocated an entity (its birthplace, not where it lives now). */

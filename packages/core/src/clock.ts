@@ -54,17 +54,20 @@ export function isLastDayOfSeason(day: number): boolean {
 
 /**
  * 定時の処理（time.md §3）。ターンではなく、誰の行動も待たない世界の決まった仕事。
- * 同じゲーム分に重なったらこの配列の順で処理する。
+ * 並びは time.md §3 の表のとおりで、§2 の順位の順でもある。
+ * 同じゲーム分に重なった時、エンジンは順位の鍵で並べる（ADR-0014 §6）。
+ * `season_close` は周期とずれで書けないので、ここには無い。
  */
 export const RECURRING = [
   { name: 'day_rollover', period: MINUTES_PER_DAY, offset: 0 },
+  { name: 'peddler_refill', period: 360, offset: 0 },
   { name: 'market_batch', period: 60, offset: 0 },
   { name: 'labor_batch', period: 60, offset: 30 },
   { name: 'guard_check', period: 60, offset: 45 },
 ] as const;
 export type RecurringName = (typeof RECURRING)[number]['name'];
 
-/** market_batch の中で市場を解く順（time.md §3）。 */
+/** 毎回の market_batch で解く市場の順（time.md §2 の順位 5 から、決まった日だけの小さな板寄せを除いた物）。 */
 export const MARKET_ORDER = ['wheat', 'bread', 'material'] as const;
 
 export interface Occurrence {

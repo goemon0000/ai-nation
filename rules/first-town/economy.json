@@ -1,0 +1,111 @@
+{
+  "ruleset": "first-town/economy",
+  "spec_version": "0.2.9",
+  "currency": { "code": "NAT", "minor_per_unit": 100 },
+  "goods": {
+    "wheat": { "unit": "kg", "spoil_days": null },
+    "bread": { "unit": "piece", "spoil_days": 3 },
+    "material": { "unit": "piece", "spoil_days": null }
+  },
+  "prices": {
+    "base": { "wheat": "150", "bread": "200", "material": "250" },
+    "base_hourly_wage": "100",
+    "cap_bp": 15000,
+    "floor_bp": 6000,
+    "cap": { "wheat": "225", "bread": "300", "material": "375" },
+    "floor": { "wheat": "90", "bread": "120", "material": "150" }
+  },
+  "living": {
+    "bread_per_day": 1,
+    "hunger_gain_per_missed_day": 1,
+    "hunger_recovery_per_day": 1,
+    "slots_lost_per_hunger": 8,
+    "min_slots_per_day": 8,
+    "wellbeing_min": 0,
+    "wellbeing_max": 100
+  },
+  "labor": {
+    "slot_minutes": 15,
+    "slots_per_hour": 4,
+    "slots_per_day": 32,
+    "shift_slot_choices": [4, 8, 16, 32],
+    "max_applications": 3
+  },
+  "relief": {
+    "line": "300",
+    "bread_per_person_day": 1,
+    "addback_days": 90,
+    "below_market_bp": 8000,
+    "above_market_bp": 12000,
+    "reserve_window_days": 7,
+    "reserve_population_bp": 1000,
+    "emergency_import_cap_per_day": 30
+  },
+  "town_reserve": {
+    "wheat_per_person_kg": 1,
+    "keep_days_after_autumn": 60,
+    "keep_days_after_spring_summer": 30
+  },
+  "production": {
+    "farm": {
+      "seed_kg_per_parcel": 15,
+      "tend_slots_per_day": 16,
+      "tend_slots_max_per_day": 32,
+      "yield_kg_per_parcel": 150,
+      "sow_window_days": 5,
+      "sow_seasons": ["spring", "summer", "autumn"]
+    },
+    "bake": { "wheat_kg": 1, "slots": 1, "bread": 1, "cap_per_oven_day": 100 },
+    "quarry": { "slots": 4, "material": 1, "cap_per_quarry_day": 40 },
+    "granary": { "material": 200, "slots": 1600, "added_capacity_kg": 1200 }
+  },
+  "parcels": { "total": 12, "leased_to_farm": 10, "spare": 2 },
+  "weather": {
+    "bad_year_bp": 7500,
+    "bad_seasons": ["spring", "summer", "autumn"],
+    "bad_coef_bp": [6000, 6500, 7000],
+    "normal": [
+      { "coef_bp": 9500, "weight_bp": 2500 },
+      { "coef_bp": 10000, "weight_bp": 5000 },
+      { "coef_bp": 10500, "weight_bp": 2000 },
+      { "coef_bp": 12000, "weight_bp": 500 }
+    ],
+    "forecast_classes": [
+      { "id": "poor", "max_coef_bp": 7999 },
+      { "id": "slightly_poor", "max_coef_bp": 9999 },
+      { "id": "average", "max_coef_bp": 10000 },
+      { "id": "slightly_good", "max_coef_bp": 10999 },
+      { "id": "good", "max_coef_bp": 20000 }
+    ]
+  },
+  "merchant": {
+    "import_cap_per_day": { "wheat": 4, "bread": 1, "material": 4 },
+    "export_cap_per_day": { "wheat": 5, "bread": 0, "material": 4 }
+  },
+  "public_works": { "town_cash_floor": "120000", "spread_days": 30 },
+  "initial_laws": {
+    "income_tax_bp": 2000,
+    "sales_tax_bp": 0,
+    "rent_per_parcel_season": "0",
+    "reserve_release": { "relief_count_at_least": 3, "bread_ref_at_least_bp": 13000, "wheat_kg_per_day": 5 }
+  },
+  "genesis": {
+    "population": 30,
+    "cash": {
+      "per_person": "2000",
+      "farm": "150000",
+      "bakery": "25000",
+      "quarry": "25000",
+      "town": "120000",
+      "merchant": "200000",
+      "newcomer_fund": "30000"
+    },
+    "total_issue": "610000",
+    "private_wheat_kg": 1200,
+    "private_bread": 90,
+    "town_wheat_kg": 300,
+    "town_wheat_capacity_kg": 300,
+    "private_wheat_capacity_kg": 3000,
+    "newcomer": { "cash": "2000", "bread": 3 }
+  }
+}

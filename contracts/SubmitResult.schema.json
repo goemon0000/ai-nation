@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai-nation:contract:1:SubmitResult",
+  "title": "SubmitResult",
+  "properties": {
+    "action_id": {
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+      "type": "string"
+    },
+    "error": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "const": "SCHEMA_INVALID",
+              "type": "string"
+            },
+            {
+              "const": "UNKNOWN_TYPE",
+              "type": "string"
+            },
+            {
+              "const": "UNAUTHENTICATED",
+              "type": "string"
+            },
+            {
+              "const": "BINDING_STALE",
+              "type": "string"
+            },
+            {
+              "const": "FORBIDDEN",
+              "type": "string"
+            },
+            {
+              "const": "NOT_FOUND",
+              "type": "string"
+            },
+            {
+              "const": "INVALID_STATE",
+              "type": "string"
+            },
+            {
+              "const": "VERSION_CONFLICT",
+              "type": "string"
+            },
+            {
+              "const": "DEADLINE_PASSED",
+              "type": "string"
+            },
+            {
+              "const": "INSUFFICIENT_FUNDS",
+              "type": "string"
+            },
+            {
+              "const": "INSUFFICIENT_STOCK",
+              "type": "string"
+            },
+            {
+              "const": "QUOTA_EXCEEDED",
+              "type": "string"
+            },
+            {
+              "const": "IDEMPOTENCY_CONFLICT",
+              "type": "string"
+            },
+            {
+              "const": "MARKET_OPS_EXCEEDED",
+              "type": "string"
+            },
+            {
+              "const": "RULE_VIOLATION",
+              "type": "string"
+            },
+            {
+              "const": "PAYLOAD_TOO_LARGE",
+              "type": "string"
+            }
+          ]
+        },
+        "message": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "reason": {
+          "description": "detail of the code, e.g. residency, in_transit",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "type": "string"
+        },
+        "required": {
+          "description": "missing capability, e.g. council.vote@gov_10001",
+          "type": "string"
+        },
+        "retry_after": {
+          "description": "game minute from which a retry can succeed",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "rule": {
+          "description": "entity id of a law, or a dotted rule name",
+          "maxLength": 64,
+          "pattern": "^([a-z]{3,4}_[1-9][0-9]{0,14}|[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "type": "object"
+    },
+    "events": {
+      "items": {
+        "description": "event number within a shard",
+        "maximum": 9007199254740991,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "holds": {
+      "items": {
+        "properties": {
+          "account": {
+            "pattern": "^[a-z]{3,4}_[1-9][0-9]{0,14}$",
+            "type": "string"
+          },
+          "item": {
+            "type": "string"
+          },
+          "money": {
+            "description": "integer minor units, decimal string",
+            "pattern": "^(0|-?[1-9][0-9]{0,29})$",
+            "type": "string"
+          },
+          "qty": {
+            "description": "quantity in the unit of the good",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "const": "accepted",
+          "type": "string"
+        },
+        {
+          "const": "committed",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "type": "string"
+        },
+        {
+          "const": "expired",
+          "type": "string"
+        },
+        {
+          "const": "superseded",
+          "type": "string"
+        }
+      ]
+    },
+    "window_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "action_id",
+    "status"
+  ],
+  "type": "object"
+}

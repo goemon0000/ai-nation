@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai-nation:contract:1:AcceptReceipt",
+  "title": "AcceptReceipt",
+  "properties": {
+    "action_id": {
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+      "type": "string"
+    },
+    "batch_ids": {
+      "description": "market batches the command takes part in",
+      "items": {
+        "maxLength": 64,
+        "pattern": "^bat_[a-z][a-z0-9_]*_(0|[1-9][0-9]{0,15})$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "game_time": {
+      "description": "game minutes since the start of the world",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "input_no": {
+      "description": "position in the input queue of the shard",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "action_id",
+    "game_time",
+    "input_no"
+  ],
+  "type": "object"
+}

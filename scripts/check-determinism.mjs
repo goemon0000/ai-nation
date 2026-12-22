@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const ROOTS = ['packages/core/src', 'packages/engine/src', 'packages/modules'];
+const ROOTS = ['packages/core/src', 'packages/ledger/src', 'packages/rules/src', 'packages/engine/src'];
 const BANNED = [
   [/\bDate\.now\s*\(/, 'Date.now()'],
   [/\bnew\s+Date\s*\(/, 'new Date()'],

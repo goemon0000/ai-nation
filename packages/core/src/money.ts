@@ -2,7 +2,8 @@
 
 export type Money = bigint;
 
-const MONEY_RE = /^-?[0-9]{1,30}$/;
+/** Canonical only: no leading zeros, no "-0". Same pattern as MoneyString in envelopes.ts. */
+const MONEY_RE = /^(?:0|-?[1-9][0-9]{0,29})$/;
 
 export class MoneyError extends Error {}
 
@@ -10,7 +11,6 @@ export function parseMoney(s: string): Money {
   if (typeof s !== 'string' || !MONEY_RE.test(s)) {
     throw new MoneyError(`invalid money literal: ${JSON.stringify(s)}`);
   }
-  if (s === '-0') throw new MoneyError('negative zero is not allowed');
   return BigInt(s);
 }
 

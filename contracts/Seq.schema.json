@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai-nation:contract:1:Seq",
+  "title": "Seq",
+  "description": "event number within a shard",
+  "maximum": 9007199254740991,
+  "minimum": 1,
+  "type": "integer"
+}

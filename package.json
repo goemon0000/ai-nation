@@ -3,13 +3,15 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": { "node": ">=22.18" },
   "workspaces": ["packages/*"],
   "scripts": {
-    "test": "vitest run",
+    "test": "node scripts/test.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "check:determinism": "node scripts/check-determinism.mjs",
-    "check": "npm run typecheck && npm run check:determinism && npm test"
+    "gen:contracts": "node scripts/gen-contracts.mjs",
+    "check:contracts": "node scripts/gen-contracts.mjs --check",
+    "check": "npm run typecheck && npm run check:determinism && npm run check:contracts && npm test"
   },
   "devDependencies": {
     "@sinclair/typebox": "0.34.52",

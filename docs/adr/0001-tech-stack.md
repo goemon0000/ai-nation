@@ -4,7 +4,7 @@
 - 二人目の意見: Codex gpt-6.2-sol（賛成。スキーマは TypeBox 寄り）
 
 ## 決定
-- 言語は全体を **TypeScript**、実行は **Node.js 22 LTS 以上**（`engines: >=22.12`）。npm workspaces のモノレポ。
+- 言語は全体を **TypeScript**、実行は **Node.js 22 LTS 以上**（`engines: >=22.18`。.ts をそのまま読む道具のため）。npm workspaces のモノレポ。
 - 外部契約は **TypeBox** で書き、JSON Schema を `contracts/` に生成して公開する。外部参加者は言語を問わず JSON Schema と REST 仕様だけを見ればよい。
 - 永続化は **`node:sqlite`**（Node 組み込み・ネイティブ依存なし）。保存層は 1 枚の薄いアダプタで包み、API の変化や別 DB への移行をそこだけで吸収する。
 - 試験は vitest。型検査は `tsc --noEmit`。

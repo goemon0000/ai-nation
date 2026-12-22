@@ -48,11 +48,11 @@ describe('clock', () => {
   });
   it('lists occurrences in (from, to] without gaps or repeats', () => {
     const all = occurrencesBetween(-1, 1440 * 3 - 1);
-    // 1 日に day_rollover 1 + 他 3 種 × 24
-    expect(all.length).toBe((1 + 3 * 24) * 3);
+    // 1 日に day_rollover 1 + peddler_refill 4 + 他 3 種 × 24
+    expect(all.length).toBe((1 + 4 + 3 * 24) * 3);
     expect(all.slice(0, 2)).toEqual([
       { name: 'day_rollover', minute: 0 },
-      { name: 'market_batch', minute: 0 },
+      { name: 'peddler_refill', minute: 0 },
     ]);
     for (let i = 1; i < all.length; i++) expect(all[i]!.minute).toBeGreaterThanOrEqual(all[i - 1]!.minute);
     // 刻んで進めても一気に進めても同じ列になる（time.md §10 の 2）
@@ -85,11 +85,15 @@ describe('clock vs spec', () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(rows).toEqual(RECURRING.map((r) => ({ name: r.name, period: r.period, offset: r.offset })));
   });
-  it('MARKET_ORDER matches time.md §3', async () => {
+  it('MARKET_ORDER matches rank 5 in time.md §2', async () => {
     const { readFileSync } = await import('node:fs');
     const md = readFileSync(new URL('../../../docs/spec/time.md', import.meta.url), 'utf8');
-    const m = md.match(/市場の順は (`[a-z]+`(?: → `[a-z]+`)*)/);
-    expect(m).not.toBeNull();
-    expect([...m![1]!.matchAll(/`([a-z]+)`/g)].map((x) => x[1])).toEqual([...MARKET_ORDER]);
+    const row = md.match(/^\| 5 \| 市場の板寄せ。(.*→.*?`material`)/m);
+    expect(row).not.toBeNull();
+    const all = [...row![1]!.matchAll(/`([a-z_]+)`/g)].map((x) => x[1]!);
+    // Small batches held only on some days (economy §4.1). A new name here must be a decision.
+    const small = ['wheat_buyback', 'wheat_release', 'bread_emergency'];
+    expect(all.filter((x) => small.includes(x))).toEqual(small);
+    expect(all.filter((x) => !small.includes(x))).toEqual([...MARKET_ORDER]);
   });
 });

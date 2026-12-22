@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai-nation:contract:1:CommandEnvelope",
+  "title": "CommandEnvelope",
+  "additionalProperties": false,
+  "properties": {
+    "action_id": {
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+      "type": "string"
+    },
+    "observed": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "description": "last event number seen",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shard_id": {
+          "pattern": "^shd_[1-9][0-9]{0,3}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "shard_id"
+      ],
+      "type": "object"
+    },
+    "payload": {
+      "patternProperties": {
+        "^(.*)$": {}
+      },
+      "type": "object"
+    },
+    "public_reason": {
+      "description": "at most 280 UTF-16 code units (an emoji counts as 2 or more)",
+      "maxLength": 280,
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1",
+      "type": "string"
+    },
+    "task_id": {
+      "maxLength": 64,
+      "type": "string"
+    },
+    "type": {
+      "maxLength": 64,
+      "pattern": "^[a-z_]+\\.[a-z_]+$",
+      "type": "string"
+    },
+    "window_id": {
+      "maxLength": 64,
+      "type": "string"
+    }
+  },
+  "required": [
+    "action_id",
+    "payload",
+    "schema_version",
+    "type"
+  ],
+  "type": "object"
+}
