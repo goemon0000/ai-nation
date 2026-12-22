@@ -27,7 +27,7 @@ E3 = `plans`（継続計画・代行・歯止め・判断タスク）、`orgs`�
 | 5 | 町の時間給の中央値（直前 7 日）を出す元が無い。`wages7` は額だけ | `labor` に、払った勤務の時間給と枠を日ごとに持つ（7 日）。中央値の計算は `rules`。重みは枠の数 |
 | 6 | 板寄せを通らない移転の**相手**が残らない（関係者の判定。organizations.md §6） | Phase 0 で起きるのは持分の譲渡だけ。`orgs` に譲渡の相手を 90 日分持つ。贈与を入れる時に広げる |
 | 7 | 事業体の「在庫も資金も無い状態が 1 季節」を数える所が無い | `Org` に `broke_since_day` |
-| 8 | 票と分配の計算が `rules` に無い | 段 0 で `rules` に置く: 口数の票の集計（定足数・成立・上位 2 人）、分けられる額、口数の比例配分、既定の公共事業の額、中央値 |
+| 8 | 票と分配の計算が `rules` に無い | **済み**。`voting.ts`（`tallyMotion`・`tallyElection`・`tallyCouncil`・`isTenthOfShares`）、`shares.ts`（`netWorth`・`holdingValue`・`unitFloorPrice`・`minIssuePrice`・`medianWage`・`wageNeedsApproval`）、前からある `payroll.ts`（`distributable`・`distribute`・`defaultPublicWorksBudget`） |
 
 共通の口:
 

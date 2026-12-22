@@ -6,6 +6,8 @@ export * from './auction.ts';
 export * from './small-auctions.ts';
 export * from './price.ts';
 export * from './payroll.ts';
+export * from './shares.ts';
+export * from './voting.ts';
 export * from './labor.ts';
 export * from './needs.ts';
 export * from './weather.ts';
