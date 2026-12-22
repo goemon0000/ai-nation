@@ -9,9 +9,10 @@
     "test": "node scripts/test.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "check:determinism": "node scripts/check-determinism.mjs",
+    "check:layers": "node scripts/check-layers.mjs",
     "gen:contracts": "node scripts/gen-contracts.mjs",
     "check:contracts": "node scripts/gen-contracts.mjs --check",
-    "check": "npm run typecheck && npm run check:determinism && npm run check:contracts && npm test"
+    "check": "npm run typecheck && npm run check:determinism && npm run check:layers && npm run check:contracts && npm test"
   },
   "devDependencies": {
     "@sinclair/typebox": "0.34.52",
