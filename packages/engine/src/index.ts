@@ -1,15 +1,19 @@
 // The engine of one shard (docs/spec/engine.md). Pure: no clock, no files, no network.
 import { genesis, GenesisBody } from './flows/genesis.ts';
+import { labor as laborFlow } from './flows/labor.ts';
 import { takeMail } from './flows/mail.ts';
 import { marketFlow } from './flows/market.ts';
 import { needs } from './flows/needs.ts';
 import { persons, travel, type DayFacts } from './flows/persons.ts';
+import { production as productionFlow } from './flows/production.ts';
 import type { ReadCtx } from './kernel/module.ts';
 import { buildRegistry, type EngineParts, type Registry } from './kernel/registry.ts';
 import type { ModuleSlice } from './kernel/state.ts';
+import { labor } from './state/labor.ts';
 import { mail } from './state/mail.ts';
 import { market } from './state/market.ts';
 import { people } from './state/people.ts';
+import { production } from './state/production.ts';
 import { social } from './state/social.ts';
 
 /** Kinds of the occurrence table that nobody handles yet. They happen, without events. */
@@ -19,23 +23,17 @@ export const PENDING: readonly string[] = [
   'task.deadline',
   'gov.deadline',
   'org.deadline',
-  'shift.end',
   'travel.end',
-  'construct.end',
   'crop.harvest',
   'day.spoil',
   'season.roll',
-  'labor.capacity',
   'season.distribute',
   'relief.assess',
   'plan.open',
   'season.close_works',
   'season.default_works',
-  'labor.batch',
   'guard.check',
-  'shift.start',
   'travel.start',
-  'construct.start',
 ];
 
 /** Slices whose module is not there yet. */
@@ -43,8 +41,6 @@ export const OWNERLESS: readonly ModuleSlice[] = [
   'orgs',
   'gov',
   'land',
-  'labor',
-  'production',
   'plans',
   'relief',
 ];
@@ -58,8 +54,8 @@ export interface Extras {
 
 /** All parts of the engine. Tests put their own next to these. */
 export const engineParts = ({ facts, isPlace }: Extras = {}): EngineParts => ({
-  modules: [people, social, market, mail],
-  flows: [needs, persons(facts), marketFlow, ...(isPlace ? [travel(isPlace)] : [])],
+  modules: [people, social, market, labor, production, mail],
+  flows: [needs, persons(facts), marketFlow, laborFlow, productionFlow, ...(isPlace ? [travel(isPlace)] : [])],
   mail: (ctx, input) => takeMail(ctx, input, {}),
   genesis,
   genesisBody: GenesisBody,

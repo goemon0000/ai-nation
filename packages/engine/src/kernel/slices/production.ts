@@ -8,7 +8,9 @@ export interface Facility {
   id: string;
   owner: string;
   kind: FacilityKind;
-  /** Output on `today`; there is a limit per day. A granary makes nothing. */
+  /** Most that can be made in a day. A granary makes nothing. */
+  cap_per_day: number;
+  /** `today_qty` is what was made or is being made by the shifts of the day `today`. */
   today: number;
   today_qty: number;
 }
@@ -21,7 +23,10 @@ export interface Run {
   recipe: Recipe;
   /** What is planned to come out; the inputs for it are held. */
   qty: number;
-  input_hold: string | null;
+  /** One hold for each asset, in the order they are used. */
+  input_holds: string[];
+  /** The day of the shift, whose limit it counts for. */
+  day: number;
   origin: Origin | null;
 }
 

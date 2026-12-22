@@ -2,14 +2,15 @@
 import type { Job } from '@ai-nation/rules';
 import type { By, Origin } from './common.ts';
 
-/** The numbers of the job are those of the rules; `Job` is what the matching takes. */
+/**
+ * The numbers of the job are those of the rules; `Job` is what the matching takes. Nothing is held
+ * for the open places: the wage of the first day is held when somebody is hired.
+ */
 export interface JobOffer {
   id: string;
   job: Job;
   /** Kind of work: `farm`, `bake`, `quarry`, `construct`, … */
   work: string;
-  /** Wages set aside for the open places. */
-  hold: string | null;
   opened_at: number;
   by: By;
   origin: Origin | null;
@@ -43,19 +44,26 @@ export interface Contract {
   by: By;
   /** Notice was given: the last shift is before that day. */
   ends_day: number | null;
+  /** The plan step of the job. Each shift counts for its own day. */
+  origin: Origin | null;
 }
 
 export interface Shift {
+  /** `<contract>:<day>`: a contract has one shift a day. */
   id: string;
   contract_id: string;
   person: string;
   day: number;
+  /** Game minutes, [start, end). */
   start: number;
+  end: number;
   /** Fewer than in the contract when the person is too hungry. */
   slots: number;
-  status: 'planned' | 'working';
+  /** `ended` only within the transaction of its end, until the wage is paid. */
+  status: 'planned' | 'working' | 'ended';
   /** The planned `shift.start`, then the planned `shift.end`. */
   no: number;
+  /** Null: not held yet (from the second day on, until the start), or there is no wage. */
   wage_hold: string | null;
   origin: Origin | null;
 }
@@ -71,13 +79,19 @@ export interface UnpaidWage {
 export interface LaborSlice {
   jobs: Record<string, JobOffer>;
   /** Person -> at most 3, best first. */
-  applications: Record<string, { accept_no: number; list: Application[] }>;
+  applications: Record<string, Application[]>;
   contracts: Record<string, Contract>;
   shifts: Record<string, Shift>;
   /** Shift -> what the employer still owes. */
   unpaid: Record<string, UnpaidWage>;
+  /** The day that `capacity` and `worked` are about. */
+  day: number;
   /** Person -> slots of today, after hunger. No entry = a full day. */
   capacity: Record<string, number>;
+  /** Person -> slots of the shifts of today that are over. */
+  worked: Record<string, number>;
+  /** Slots of a full day, as in the rules when somebody was last hired. */
+  full_day: number | null;
   /** Person -> day -> wages before tax, for the last 7 days. */
   wages7: Record<string, Record<string, bigint>>;
   previous_employer: Record<string, string>;
@@ -88,7 +102,10 @@ export const emptyLabor = (): LaborSlice => ({
   contracts: {},
   shifts: {},
   unpaid: {},
+  day: 0,
   capacity: {},
+  worked: {},
+  full_day: null,
   wages7: {},
   previous_employer: {},
 });

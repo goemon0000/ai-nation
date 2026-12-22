@@ -79,7 +79,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `land` | `rollWeather`・`leaseParcel`・`sow`・`tend`・`harvest` | farming・labor |
 | `market` | `placeOrder`・`requestChange`・`applyChanges`・`clearBatch`・`closeOrders`・`shrinkOrders`・`closeDay`・`refillPeddler`・`setRelease` | market・plans・spoilage・needs |
 | `labor` | `openJob`・`closeJob`・`setApplications`・`hire`・`planShift`・`cutShift`・`dropShift`・`startShift`・`endShift`・`payWage`・`giveNotice`・`endContract`・`setCapacity` | labor・plans |
-| `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:consume` へ。状態は変えない） | labor・spoilage |
+| `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:spoil` へ。状態は変えない） | labor・spoilage |
 | `plans` | `setPlan`・`openDay`・`endPlan`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`dropTasks` | plans・market・labor |
 | `relief` | `openReliefDay`・`grantRation`・`useRation`・`returnRations`・`closeReliefDay`・`recordTransfer`・`dropTransfers` | needs・market・orgs |
 | `orgs` | `foundOrg`・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
@@ -89,6 +89,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - `recordActual(ctx, origin, qty, amt)`: `origin` が null なら何もしない。約定と産出を確定する流れが、同じ取引で呼ぶ。
 - `grantRation(ctx, person, source)`: 1 人 1 日 1 個と緊急輸入の枠を見る、ただ 1 つの場所。断る時は false。
 - 総会の議題も町の議案も ID は `bill_…`。
+- 1 件の求人は 100 人まで、30 日（1 季節）まで、始まりは 14 日先まで（`flows/labor.ts`）。経済の規則ではなく、1 つの命令で予定を増やしすぎないための上限。
 
 ## 10. 不変条件
 
@@ -108,7 +109,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 ## 11. 走査の検査
 
 - `npm run check:layers`: import の向きが engine.md §2.1 の層に従う。`src/flows` に `.emit(` が無い。`src/state/X.ts` が出す型は自分の `appliers` にある。
-- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（`-j 12` で 193 件・約 4 分。名前の一部で絞れる。`check` には入っていない）。名前の頭（`market:` など）に対応する試験を `LIKELY` に書くと、それを先に 1 本だけ流す。核か harness を変えた時と、区分を足した時に流す。
+- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（`-j 12` で 273 件・約 3 分。名前の一部で絞れる。`check` には入っていない）。名前の頭（`market:` など）に対応する試験を `LIKELY` に書くと、それを先に 1 本だけ流す。核か harness を変えた時と、区分を足した時に流す。
 
 ## 12. 古いロットの片付け（日替わり・E2）
 

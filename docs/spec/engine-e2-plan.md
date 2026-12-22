@@ -50,6 +50,28 @@ A への補足: `market.batch` の `bread_emergency` は、第 2 波まで何も
 
 `day.expire` の持ち主は `plans`（E3）だが、注文の期限が無いと板寄せの試験が閉じない。第 2 波で `flows/plans.ts` を作り、`day.expire` だけ先に置く。
 
+## 第 1 波から送られた物
+
+第 1 波（5 担当）が、範囲の外だったので作らなかった物。第 2 波で入れる物と、その後の段の物に分ける。
+
+### 第 2 波で入れる
+
+- **勤務と産出**: `shift.start` は `startShift` の後で `startRun`（先に `roomOf` と `bakingWheat` を見る）。`shift.end` は `settleShift(…, made)` の `made` の中で産出する（`produceDay` → `finishRun`、`sow`・`tend`、`advanceConstruction`、`recordActual`、売り注文）。`sow`・`tend` の `day` には勤務の始まった日を渡す。流れは `flows/shared/` を通す。
+- **勤務の中断**: 早退は `{ cancel: [s.no] }`、欠勤は `skipShift(…, 'absent')`、事業体の清算と離脱は `endWork(…, 'employer_gone')`。呼ぶ所がまだ無い。
+- **救済**: `relief.assess` から `openReliefDay`。食事は `ate` の後で `useRation`。`day.close` は `returnRations` → `closeReliefDay` → `dropTransfers` の順。
+- **市場**: `market.batch` の `bread_emergency` と `wheat_buyback` は何もしない。前者は `grantRation`（payer は `person`）と注文の予約の始末、後者は `buyBackWheat(ctx, terms)` をつなぐ。`day.expire` から `closeOrders`、`day.spoil` から `shrinkOrders`、放出の量を決める流れから `setRelease`。
+- **創設**: 町・区画・設備の用意、`openPeddler`、地代の徴収。
+- **腐敗**: 市場へ出す予約（`hold`）と、輸送中のロットの分も数える。
+
+### E3 以降
+
+- **組織と町**: 組織・町の名での注文（権限）、売上税、`plans.recordActual`、報酬の中央値と 150% の承認（organizations.md §6。今は `manager_pay_cap` が未設定なら経営者は自社で働けない）、判断のタスク、照合されなかった理由の通知、救済の不足の町への通知と議題への掲載。
+- **輸入**: 輸入の枠の判定、行商人の買付予算の調整。
+- **保管容量**: 収穫の時だけ見る。買い入れと産出では見ていない。収穫の前日に、容量を超える見込みを本人へ知らせる出来事が表に無い。
+- **人物**: `DayFacts` の読み手（work・contacts・promises・moods・life・experience・needs・risk）。体の締めは仕様では `day.close`（`labor.capacity` より前）なので、`body.enabled` を入れる前に移す。死の後始末（勤務・契約・注文・区画・役職・相続・公表・救済の移転の記録）。場所の一覧（`isPlace`。無い間は `travel.*` が `PENDING`）、移動の制限と取消。人間が人格の段を選ぶ入力口。`town_travel_minutes` の下限を 1 に。1 人あたりの状態が平均 941 バイト（目安の 400 を超える）。
+- **郵便**: 3 区画以上では、送り元ごとの最後の連番を読む手が store に要る。1 便に 1 資産だけ（移住で広げる）。返却を通しで見る試験は、人物と事業体を消すイベントの後。
+- **版（E4）**: `rules_version` は文字列を突き合わせるだけ。規則ファイルの中身と版が合っているかを host で確かめる。
+
 ## 取り込み（リーダー）
 
 1 担当ずつ main へ写し、そのたびに `npm run check`。全部入ってから `npm run check:mutants`、VPNlinux でも両方。commit は担当ごとに分ける。

@@ -204,7 +204,7 @@ describe('mistakes of a flow', () => {
   it('cannot plan the past or what nobody handles', () => {
     expect(doing('test.plan', { at: 101 })).not.toThrow();
     expect(doing('test.plan', { at: 100 })).toThrow('in the past');
-    expect(doing('test.plan', { at: 200, kind: 'shift.start' })).toThrow('nobody handles it yet');
+    expect(doing('test.plan', { at: 200, kind: 'travel.start' })).toThrow('nobody handles it yet');
     expect(doing('test.plan', { at: 200, kind: 'day.close' })).toThrow('not a planned kind');
     expect(doing('test.wait', { due_ms: 0 })).toThrow('has passed already');
   });
