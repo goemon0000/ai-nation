@@ -1,8 +1,10 @@
 // The engine of one shard (docs/spec/engine.md). Pure: no clock, no files, no network.
 import { genesis, GenesisBody } from './flows/genesis.ts';
 import { needs } from './flows/needs.ts';
+import { takeMail } from './flows/mail.ts';
 import { buildRegistry, type Registry } from './kernel/registry.ts';
 import type { ModuleSlice } from './kernel/state.ts';
+import { mail } from './state/mail.ts';
 import { people } from './state/people.ts';
 
 /** Kinds of the occurrence table that nobody handles yet. They happen, without events. */
@@ -47,13 +49,13 @@ export const OWNERLESS: readonly ModuleSlice[] = [
   'production',
   'plans',
   'relief',
-  'mail',
 ];
 
 export const createRegistry = (): Registry =>
-  buildRegistry({ modules: [people], flows: [needs], genesis, genesisBody: GenesisBody, pending: PENDING, ownerless: OWNERLESS });
+  buildRegistry({ modules: [people, mail], flows: [needs], mail: (ctx, input) => takeMail(ctx, input, {}), genesis, genesisBody: GenesisBody, pending: PENDING, ownerless: OWNERLESS });
 
 export { GenesisBody } from './flows/genesis.ts';
+export { takeMail } from './flows/mail.ts';
 export { AdvanceBody, PauseBody, type EngineInput, type EngineTransaction } from './kernel/input.ts';
 export type { OccurrenceKey } from './kernel/key.ts';
 export type { EngineRules } from './kernel/module.ts';
@@ -69,3 +71,4 @@ export {
   type Step,
 } from './kernel/runtime.ts';
 export type { Progress, ShardState } from './kernel/state.ts';
+export { letterOf } from './state/mail.ts';

@@ -107,7 +107,7 @@ function step(rt: Runtime, input: EngineInput): Step {
     case 'resumed':
       return pause(rt, input);
     case 'mail':
-      throw new Error('mail between towns is not supported yet');
+      return mail(rt, input);
   }
 }
 
@@ -187,6 +187,16 @@ function command(rt: Runtime, input: Extract<EngineInput, { kind: 'command' }>):
   });
   const result = runCommand(tx, rt.registry, input);
   return finish(rt, tx, input, { kind: 'command', key, game_time: now, input_done: true, result });
+}
+
+function mail(rt: Runtime, input: Extract<EngineInput, { kind: 'mail' }>): Step {
+  const { now } = rt.state.progress;
+  if (input.game_time !== now) throw new Error(`mail of minute ${input.game_time}, but it is ${now}`);
+  if (!rt.registry.mail) throw new Error('nobody takes mail');
+  const key = commandKey(now);
+  const tx = openTx(rt, { key, now, cause: { kind: 'schedule', id: `input:${input.input_no}` }, actor: null, phase: `input:${input.input_no}` });
+  rt.registry.mail(tx.ctx, input);
+  return finish(rt, tx, input, { kind: 'mail', key, game_time: now, input_done: true });
 }
 
 /** Reading of the wall clock: never backwards; time without the engine does not count as uptime. */

@@ -17,6 +17,8 @@ export interface EngineParts {
   readonly genesisBody: TSchema;
   /** Kinds of the table that nobody handles yet. Named, so that none is forgotten in silence. */
   readonly pending: readonly string[];
+  /** Takes one letter from another shard. */
+  readonly mail?: (ctx: Ctx, input: { readonly mail_id: string; readonly body: unknown }) => void;
   /** Slices without a module yet, named for the same reason. They stay empty. */
   readonly ownerless: readonly ModuleSlice[];
 }
@@ -37,6 +39,7 @@ export interface Registry {
   readonly commands: ReadonlyMap<string, CompiledCommand>;
   readonly pending: ReadonlySet<string>;
   readonly genesis: EngineParts['genesis'];
+  readonly mail: EngineParts['mail'];
   readonly genesisBody: TypeCheck<TSchema>;
 }
 
@@ -108,6 +111,7 @@ export function buildRegistry(parts: EngineParts): Registry {
     commands,
     pending,
     genesis: parts.genesis,
+    mail: parts.mail,
     genesisBody: TypeCompiler.Compile(parts.genesisBody),
   };
 }

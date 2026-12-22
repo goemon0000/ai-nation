@@ -11,6 +11,7 @@ import { OCCURRENCE_TABLE } from '../src/kernel/occurrence-table.ts';
 import { partOfPerson } from '../src/kernel/person-parts.ts';
 import { buildRegistry, type EngineParts } from '../src/kernel/registry.ts';
 import { newState, type ShardState } from '../src/kernel/state.ts';
+import { mail } from '../src/state/mail.ts';
 import { people } from '../src/state/people.ts';
 import { at, DAY, per, run, Script } from './harness.ts';
 
@@ -147,7 +148,7 @@ describe('occurrences that depend on the state', () => {
 });
 
 describe('registry', () => {
-  const parts: EngineParts = { modules: [people], flows: [needs], genesis, genesisBody: GenesisBody, pending: PENDING, ownerless: OWNERLESS };
+  const parts: EngineParts = { modules: [people, mail], flows: [needs], genesis, genesisBody: GenesisBody, pending: PENDING, ownerless: OWNERLESS };
 
   it('handles or names every kind of the table', () => {
     const r = createRegistry();
@@ -160,8 +161,8 @@ describe('registry', () => {
     expect(() => buildRegistry({ ...parts, pending: [...PENDING, 'day.close'] })).toThrow('still pending');
     expect(() => buildRegistry({ ...parts, pending: [...PENDING, 'day.nothing'] })).toThrow('not in the table');
     expect(() => buildRegistry({ ...parts, flows: [needs, needs] })).toThrow('registered twice');
-    expect(() => buildRegistry({ ...parts, modules: [people, people] })).toThrow('two owners');
-    expect(() => buildRegistry({ ...parts, modules: [{ ...people, refs: {} }] })).toThrow('no module answers');
+    expect(() => buildRegistry({ ...parts, modules: [people, people, mail] })).toThrow('two owners');
+    expect(() => buildRegistry({ ...parts, modules: [{ ...people, refs: {} }, mail] })).toThrow('no module answers');
     expect(() => buildRegistry({ ...parts, ownerless: OWNERLESS.slice(1) })).toThrow('nobody owns slice social');
     expect(() => buildRegistry({ ...parts, ownerless: [...OWNERLESS, 'people'] })).toThrow('still named ownerless');
   });

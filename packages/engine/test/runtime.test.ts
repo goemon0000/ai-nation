@@ -9,6 +9,7 @@ import { brokenInvariants, createRuntime, OWNERLESS, PENDING, processNext, resto
 import { frozenCopy } from '../src/kernel/data.ts';
 import { accept, defineCommand, type Ctx, type Flow, type NewEvent } from '../src/kernel/module.ts';
 import { buildRegistry } from '../src/kernel/registry.ts';
+import { mail } from '../src/state/mail.ts';
 import { people } from '../src/state/people.ts';
 import { acc, advanceShapes, at, bnd, crashEverywhere, genesisBody, options, per, replayOnly, run, Script } from './harness.ts';
 
@@ -157,7 +158,7 @@ const testOptions = () => {
   handler = plain;
   return options({
     registry: buildRegistry({
-      modules: [{ ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} }, refs: { ...people.refs, 'task.deadline': () => true } }],
+      modules: [{ ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} }, refs: { ...people.refs, 'task.deadline': () => true } }, mail],
       flows: [needs, tester],
       genesis,
       genesisBody: GenesisBody,
