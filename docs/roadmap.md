@@ -10,7 +10,7 @@
 | 0.3 | 仕様: 時間・常時行動・継続計画 | [spec/time.md](spec/time.md) | 0.3.5 草案（常時行動。Codex 点検 2 回を反映、食事の時刻は人ごと。代行の求人の形は全員不在の試算から） |
 | 0.4 | 仕様: 最初の町の経済 | [spec/economy-first-town.md](spec/economy-first-town.md)（財・レシピ・市場・需要・安定化装置・初期資産） | 0.2.7（Codex の点検 3 回。救済の細則 §4.1 まで。全員不在 360 日の粗い試算 [research/2026-12-21-absent360.md](research/2026-12-21-absent360.md)）。事業体は [spec/organizations.md](spec/organizations.md) 0.1.2 草案（Codex 点検済み） |
 | 0.5 | 仕様: 権限・公開範囲 | [spec/authority.md](spec/authority.md)（役職と権能・町議会・選挙・専決処分・公開範囲・不在） | 0.1.1 草案（Codex 点検済み） |
-| 0.6 | core パッケージ | ID・金額（bigint）・時計・PRNG・イベント型・状態ハッシュ | 済（契約の JSON Schema 17 件は `npm run gen:contracts` で作り、`check` が差分を見る。試験 44 件）。経済の純関数 packages/rules は作業中 |
+| 0.6 | core パッケージ | ID・金額（bigint）・時計・PRNG・イベント型・状態ハッシュ | 済（契約の JSON Schema 17 件は `npm run gen:contracts` で作り、`check` が差分を見る。試験 44 件）。経済の純関数 packages/rules も済・試験 96 件 |
 | 0.6b | 研究の取り込みと人の数字 | 6 分野の研究 [research/2026-12-22-lit-*.md](research/README.md) → 人の仕様（体・技能・人格・満足・関係のうち、エンジンが数字で持つ物）→ rules に初期の実装（ADR-0011 の 25） | 調査中 |
 | 0.7 | 台帳・在庫 | 複式台帳、予約、決済、保存則の検査 | 未 |
 | 0.8 | イベントストア | node:sqlite、追記・スナップショット・復元・途中停止からの再開。区画ごとのログ（ADR-0013）。定型イベントの集約・区間の圧縮と退避の口（[収容の見積もり](research/2026-12-21-capacity-estimate.md)） | 未 |
