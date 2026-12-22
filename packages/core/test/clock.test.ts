@@ -88,7 +88,7 @@ describe('clock vs spec', () => {
   it('MARKET_ORDER matches rank 5 in time.md §2', async () => {
     const { readFileSync } = await import('node:fs');
     const md = readFileSync(new URL('../../../docs/spec/time.md', import.meta.url), 'utf8');
-    const row = md.match(/^\| 5 \| 市場の板寄せ。(.*→.*?`material`)/m);
+    const row = md.match(/^\| 5 \| [^|]*?市場の板寄せ。(.*→.*?`material`)/m);
     expect(row).not.toBeNull();
     const all = [...row![1]!.matchAll(/`([a-z_]+)`/g)].map((x) => x[1]!);
     // Small batches held only on some days (economy §4.1). A new name here must be a decision.
