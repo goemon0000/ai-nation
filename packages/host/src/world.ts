@@ -17,6 +17,8 @@ export interface WorldOptions {
   /** The wall clock in milliseconds. Default Date.now. */
   readonly clock?: () => number;
   readonly log?: Log;
+  /** False only for a run that can be repeated: commits are not flushed to the disk. Default true. */
+  readonly durable?: boolean;
 }
 
 export class World {
@@ -58,11 +60,11 @@ export class World {
 
   private static with(options: WorldOptions, ids: readonly string[], create: boolean, start: (shards: readonly ShardHost[]) => void): World {
     if (ids.length === 0 || new Set(ids).size !== ids.length) throw new HostError('invalid', 'a world needs shards, each one once');
-    const { dir, world_id, engine, log } = options;
+    const { dir, world_id, engine, log, durable = true } = options;
     const shards: ShardHost[] = [];
     try {
       for (const shard_id of ids) {
-        shards.push(new ShardHost({ file: join(dir, `${shard_id}.sqlite`), world_id, shard_id, engine, ...(log ? { log } : {}) }, create));
+        shards.push(new ShardHost({ file: join(dir, `${shard_id}.sqlite`), world_id, shard_id, engine, durable, ...(log ? { log } : {}) }, create));
       }
       start(shards);
       return new World(options, shards);

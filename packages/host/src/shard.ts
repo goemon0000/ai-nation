@@ -24,6 +24,8 @@ export interface ShardOptions {
   readonly shard_id: string;
   readonly engine: RuntimeOptions;
   readonly log?: Log;
+  /** See OpenOptions of the store. Default true. */
+  readonly durable?: boolean;
 }
 
 export interface Outgoing {
@@ -130,6 +132,15 @@ export class ShardHost {
       if (events.length >= limit) return { events, after: e.seq };
     }
     return { events, after: to };
+  }
+
+  /**
+   * Every event after `after`, whoever may read it: for the operator and for measurements, never for
+   * a player. `limit` events at most.
+   */
+  history(after: number, limit = Number.POSITIVE_INFINITY): EventEnvelope[] {
+    const { seq } = this.store.head();
+    return [...this.store.events({ from_seq: after + 1, to_seq: Math.min(seq, after + limit) })];
   }
 
   // ---- the queue ----
@@ -254,8 +265,8 @@ export class ShardHost {
   }
 
   private openStore(create = false): ShardStore {
-    const { file, world_id, shard_id } = this.options;
-    return openStore(file, { world_id, shard_id, create });
+    const { file, world_id, shard_id, durable = true } = this.options;
+    return openStore(file, { world_id, shard_id, create, durable });
   }
 
   /** Memory is thrown away and made again from the file, once per place; then the shard stops. */

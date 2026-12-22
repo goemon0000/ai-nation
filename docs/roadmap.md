@@ -14,8 +14,8 @@
 | 0.6b | 研究の取り込みと人の数字 | 6 分野の研究 [research/2026-12-22-lit-*.md](research/README.md) → 人の仕様（体・技能・人格・満足・関係のうち、エンジンが数字で持つ物）→ rules に初期の実装（ADR-0011 の 25） | 調査 6 本・仕様の草案（[human-model](spec/human-model.md)・[observation](spec/observation.md)）まで済。経済への入れ方は [economy-0.3-plan](spec/economy-0.3-plan.md)。調査の照合と Codex の点検の反映も済。純関数と試験も済（[human-model-impl](spec/human-model-impl.md)。`packages/rules`）。エンジンへつなぐのは 0.9 以降で、スイッチは 3 つとも切 |
 | 0.7 | 台帳・在庫 | 複式台帳、予約、決済、保存則の検査 | 済（packages/ledger、試験 79 件。古いロットの片付けは E1） |
 | 0.8 | イベントストア | node:sqlite、追記・スナップショット・復元・途中停止からの再開。区画ごとのログ（ADR-0013）。区間の圧縮と退避（[収容の見積もり](research/2026-12-21-capacity-estimate.md)） | 済（packages/store、試験 40 件。強制終了からの復元を含む。1 確定 約 5 ms（毎秒 約 190 回）なので、5 万人の段では受付と確定をまとめて書く口を足す。定型イベントの集約は engine 側） |
-| 0.9 | エンジン | コマンド受付・重複防止・行動の上限・定時の処理・板寄せ・継続計画の実行。1 プロセスで複数の区画と便（試験は 2 区画以上） | E0〜E3 済（packages/engine。だれも指示しない町が、代行だけで 1 年回る所まで。段は [spec/engine.md](spec/engine.md) §8）。E4 は host まで済（packages/host。区画ごとのファイル・時計・便・失敗からの復元・受付。1 つのプロセスで複数の区画）、台本が未。後の段へ送った物は [spec/engine-later.md](spec/engine-later.md) |
-| 0.10 | 台本エージェントと 180/360 日シナリオ | 通常運転＋不作＋大量不在＋政策比較（危機 3 案）＋合成負荷（台本 5 万人・7 ゲーム日。day_rollover の所要時間・イベント量・メモリに閾値） | 未 |
+| 0.9 | エンジン | コマンド受付・重複防止・行動の上限・定時の処理・板寄せ・継続計画の実行。1 プロセスで複数の区画と便（試験は 2 区画以上） | E0〜E3 済（packages/engine。だれも指示しない町が、代行だけで 1 年回る所まで。段は [spec/engine.md](spec/engine.md) §8）。E4 も済（packages/host: 区画ごとのファイル・時計・便・失敗からの復元・受付。1 つのプロセスで複数の区画。packages/scripted: 台本で動く町の 360 日）。後の段へ送った物は [spec/engine-later.md](spec/engine-later.md) |
+| 0.10 | 台本エージェントと 180/360 日シナリオ | 通常運転＋不作＋大量不在＋政策比較（危機 3 案）＋合成負荷（台本 5 万人・7 ゲーム日。day_rollover の所要時間・イベント量・メモリに閾値） | 通常運転と大量不在の 360 日は、種 20 個で測った（[economy-0.3-plan](spec/economy-0.3-plan.md) §1.2。合格の線には届かず、直すのは規則の側）。不作の固定・政策比較・合成負荷・種 100 個は未 |
 
 完了条件: 設計書 §16 Phase 0 ＋ ADR-0008 の追加条件。
 

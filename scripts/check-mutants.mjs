@@ -1,7 +1,7 @@
-// Breaks the engine or the host on purpose, one place at a time, and expects its tests to notice.
+// Breaks a package on purpose, one place at a time, and expects its tests to notice.
 // Not part of `npm run check` (it runs the tests once per mutant): use it after changing the
 // kernel or the harness. Works on copies in a temporary directory; the sources are never touched.
-//   node scripts/check-mutants.mjs [-j N] [-p host] [part of a name]
+//   node scripts/check-mutants.mjs [-j N] [-p engine|host|scripted] [part of a name]
 import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -1724,8 +1724,168 @@ const HOST = [
   ['world: rules that changed', 'rules.ts', "if (sha256 !== file.sha256) {", "if (false) {"],
   ['world: only the economy has a version', 'rules.ts', "canonicalJson({ economy, time, human })", "canonicalJson({ economy })"],
   ['world: any version file', 'rules.ts', "if (!Value.Check(VersionFile, file)) throw", "if (false) throw"],
+  ['shard: the log from the event itself', 'shard.ts', 'from_seq: after + 1, to_seq: Math.min(seq, after + limit)', 'from_seq: after, to_seq: Math.min(seq, after + limit)'],
+  ['shard: the log without a limit', 'shard.ts', 'Math.min(seq, after + limit)', 'seq'],
 ];
 const LIKELY_HOST = { shard: 'shard', crash: 'crash', mail: 'mail', scheduler: 'scheduler', gate: 'gate', world: 'world' };
+const SCRIPTED = [
+  // The scripts
+  ['agents: no plan is made again before it ends', 'agents.ts', "until_day < view.day + 1 + Math.ceil(every / MINUTES_PER_DAY)", "until_day < view.day + 1"],
+  ['agents: a plan is made again a day too early', 'agents.ts', "until_day < view.day + 1 + Math.ceil(every / MINUTES_PER_DAY)", "until_day < view.day + 2 + Math.ceil(every / MINUTES_PER_DAY)"],
+  ['agents: a plan that brings nothing is sent', 'agents.ts', " || (now !== null && valid_until_day <= now)", ""],
+  ['agents: a plan is longer than allowed', 'agents.ts', "view.day + view.rules.time.plans.max_days", "view.day + 1 + view.rules.time.plans.max_days"],
+  ['agents: a plan is shorter than allowed', 'agents.ts', "view.day + view.rules.time.plans.max_days", "view.day + view.rules.time.plans.max_days - 1"],
+  ['agents: the plan of a business is for its manager', 'agents.ts', "...(owner === undefined ? {} : { owner }), ", ""],
+  ['agents: everybody wants the same trade first', 'agents.ts', "slice(0, -4)) % TRADES.length", "slice(0, -4)) * 0"],
+  ['agents: the second wish is the first', 'agents.ts', "TRADES[(first + 1) % TRADES.length]", "TRADES[first]"],
+  ['agents: no third wish', 'agents.ts', "% TRADES.length] }, {}]", "% TRADES.length] }]"],
+  ['agents: bread above the cap', 'agents.ts', "String(least(percent(price.bread, 120n), cap))", "String(percent(price.bread, 120n))"],
+  ['agents: bread at its price', 'agents.ts', "percent(price.bread, 120n)", "percent(price.bread, 100n)"],
+  ['agents: percent is rounded down', 'agents.ts', "(price * n + 99n) / 100n", "(price * n) / 100n"],
+  ['agents: not hungry and buys by hand', 'agents.ts', "me.hunger > 0 && ", ""],
+  ['agents: buys by hand with bread at home', 'agents.ts', "me.stock.bread === 0 && ", ""],
+  ['agents: asks again and again', 'agents.ts', " && !asked", ""],
+  ['agents: an order of the plan counts as asked', 'agents.ts', "o.by === 'hand' && ", ""],
+  ['agents: an order for wheat counts as asked', 'agents.ts', " && o.market === 'bread');", ");"],
+  ['agents: buys by hand without money', 'agents.ts', " && me.free_money >= cap", ""],
+  ['agents: money that is held is spent', 'agents.ts', "me.free_money >= cap", "me.money >= cap"],
+  ['agents: nobody votes', 'agents.ts', "may_vote && vote !== undefined", "false"],
+  ['agents: votes where they may not', 'agents.ts', "may_vote && vote", "vote"],
+  ['agents: stands everywhere', 'agents.ts', "org?.kind === kind && ", "org && "],
+  ['agents: stands against a manager', 'agents.ts', " && org.manager === null", ""],
+  ['agents: stands in a runoff', 'agents.ts', " && !runoff", ""],
+  ['agents: stands twice', 'agents.ts', " && !candidates.includes(view.me.id)", ""],
+  ['agents: a wage below the lowest', 'agents.ts', "String(most(view.minimum_wage, view.rules.economy.prices.base_hourly_wage))", "String(view.rules.economy.prices.base_hourly_wage)"],
+  ['agents: a team too few', 'agents.ts', "Math.ceil(slots / SHIFT)", "Math.floor(slots / SHIFT)"],
+  ['agents: the rest of the teams is lost', 'agents.ts', " + (i < shifts % all.length ? 1 : 0)", ""],
+  ['agents: empty teams', 'agents.ts', "openings === 0 ? []", "openings < 0 ? []"],
+  ['agents: all teams do the work of the farm', 'agents.ts', "TRADES[KINDS.indexOf(kind)]", "TRADES[0]"],
+  ['agents: sows in winter', 'agents.ts', "seasons.includes(season) && ", ""],
+  ['agents: sows after the window', 'agents.ts', "seasons.includes(season) && day_of_season <= farm.sow_window_days", "seasons.includes(season)"],
+  ['agents: the last day of the window is missed', 'agents.ts', "day_of_season <= farm.sow_window_days", "day_of_season < farm.sow_window_days"],
+  ['agents: tends only what stands', 'agents.ts', "sowing ? b.parcels : b.crops", "b.crops"],
+  ['agents: tends what is not sown', 'agents.ts', "sowing ? b.parcels : b.crops", "b.parcels"],
+  ['agents: tends nothing', 'agents.ts', "fields > 0 ? [{ do: 'tend'", "fields >= 0 ? [{ do: 'tend'"],
+  ['agents: the seed is sold', 'agents.ts', "keep: b.parcels * farm.seed_kg_per_parcel", "keep: 0"],
+  ['agents: the harvest is sold too slowly', 'agents.ts', "(b.parcels * farm.yield_kg_per_parcel) / DAYS_PER_SEASON", "(b.parcels * farm.yield_kg_per_parcel) / (2 * DAYS_PER_SEASON)"],
+  ['agents: a farm without fields sells nothing', 'agents.ts', "Math.max(1, Math.ceil((b.parcels", "Math.max(0, Math.ceil((b.parcels"],
+  ['agents: bakes without a look at the shelf', 'agents.ts', "2 * eaten - b.stock.bread", "2 * eaten"],
+  ['agents: bakes for one day in store', 'agents.ts', "2 * eaten - b.stock.bread", "eaten - b.stock.bread"],
+  ['agents: bakes more than is eaten', 'agents.ts', "Math.min(eaten, 2 * eaten - b.stock.bread)", "2 * eaten - b.stock.bread"],
+  ['agents: bakes nothing, in steps', 'agents.ts', "loaves > 0 ? [{ do: 'produce'", "loaves >= 0 ? [{ do: 'produce'"],
+  ['agents: wheat for one day', 'agents.ts', "eaten * bake.wheat_kg * time.proxy.bakery_wheat_target_days", "eaten * bake.wheat_kg"],
+  ['agents: bread below its cost', 'agents.ts', "String(most(percent(cost, 110n), price.bread))", "String(price.bread)"],
+  ['agents: bread at its cost', 'agents.ts', "String(most(percent(cost, 110n), price.bread))", "String(percent(cost, 110n))"],
+  ['agents: work is free', 'agents.ts', " + economy.prices.base_hourly_wage / BigInt(economy.labor.slots_per_hour)", ""],
+  ['agents: stone at the price of the day', 'agents.ts', "String(economy.prices.floor.material)", "String(price.material)"],
+  ['agents: nothing for the owners', 'agents.ts', ", { do: 'distribute', payout_bp: rules.time.proxy.payout_bp }]", "]"],
+  ['agents: a farm plans into the next season', 'agents.ts', "farm: day + 1 + DAYS_PER_SEASON - tomorrow.day_of_season", "farm: Infinity"],
+  ['agents: a farm plans one day into the next season', 'agents.ts', "farm: day + 1 +", "farm: day + 2 +"],
+  ['agents: a bakery plans for weeks', 'agents.ts', "bakery: day + 1 + Math.ceil(every / MINUTES_PER_DAY)", "bakery: Infinity"],
+  ['agents: a bakery is without a plan before the visit', 'agents.ts', "bakery: day + 1 + Math.ceil(every / MINUTES_PER_DAY)", "bakery: day + Math.ceil(every / MINUTES_PER_DAY)"],
+  ['agents: only the first business is planned', 'agents.ts', "...view.businesses.flatMap(", "...view.businesses.slice(0, 1).flatMap("],
+  ['agents: everybody wants to manage', 'agents.ts', "...(kind === undefined ? [] : stands(view, kind))", "...stands(view, kind ?? 'farm')"],
+  ['agents: everybody comes at once', 'agents.ts', "8 + 4 * i, KINDS[i]", "8, KINDS[i]"],
+  ['agents: the sleepers come', 'agents.ts', "every === null ? []", "false ? []"],
+  ['agents: mixed comes as often as town', 'agents.ts', "[DAY / 4, DAY, 7 * DAY, null][i % 4]", "[DAY / 4, DAY / 4, DAY / 4, null][i % 4]"],
+  // The run
+  ['play: any step', 'play.ts', "this.step >= 1 && this.step <= longest && ", ""],
+  ['play: part of a minute', 'play.ts', "Number.isSafeInteger(this.step) && ", ""],
+  ['play: a step that skips midnight', 'play.ts', " && MINUTES_PER_DAY % this.step === 0", ""],
+  ['play: a step that is an outage', 'play.ts', "this.step <= longest", "this.step <= 2 * longest"],
+  ['play: the default step is a minute', 'play.ts', "options.step_minutes ?? longest", "options.step_minutes ?? 1"],
+  ['play: a new run begins without midnight', 'play.ts', "    if (!exists) this.advance(0);\n", ""],
+  ['play: the number of the last step again', 'play.ts', "this.shard.lastAdvanceNo + 1", "this.shard.lastAdvanceNo"],
+  ['play: a world that stopped goes on', 'play.ts', "if (this.shard.stopped) throw this.shard.stopped;", ""],
+  ['play: nobody watches', 'play.ts', "    this.options.watch?.(this.shard);\n", ""],
+  ['play: visits before the first', 'play.ts', "minute < agent.first ? 0 : ", ""],
+  ['play: the first visit is missed', 'play.ts', "/ agent.every) + 1);", "/ agent.every));"],
+  ['play: a visit at every step', 'play.ts', "if (visits(this.now) > visits(from)) ", ""],
+  ['play: the dead play on', 'play.ts', "    if (state.people.persons[agent.person_id]?.died) return;\n", ""],
+  ['play: any binding will do', 'play.ts', "b.active && b.person_id === agent.person_id", "b.active"],
+  ['play: a binding that has ended', 'play.ts', "b.active && b.person_id === agent.person_id", "b.person_id === agent.person_id"],
+  ['play: all commands of a visit have one id', 'play.ts', "`${agent.person_id}-${now}-${i}`", "`${agent.person_id}-${now}`"],
+  ['play: the ids of a day are the same', 'play.ts', "`${agent.person_id}-${now}-${i}`", "`${agent.person_id}-${i}`"],
+  ['play: commands wait for the next step', 'play.ts', "    if (sent.length === 0) return;\n    this.settle();\n", "    if (sent.length === 0) return;\n"],
+  ['play: a visit without commands is work', 'play.ts', "    if (sent.length === 0) return;\n", ""],
+  ['play: refused at the door, and nobody hears', 'play.ts', "        this.options.refused?.(agent, command, reply.error.code, reply.error.message);\n        continue;", "        continue;"],
+  ['play: refused by the rules, and nobody hears', 'play.ts', "if (result?.error) this.options", "if (false) this.options"],
+  ['play: a day too long', 'play.ts', ".day < day)", ".day <= day)"],
+  ['play: a world that is not there is opened', 'play.ts', "return new Play(options, true);", "return new Play(options, false);"],
+  // What a person sees
+  ['view: the orders of all', 'view.ts', ".filter((o) => o.owner === owner)", ""],
+  ['view: the plan of today only', 'view.ts', "(seat?.next ?? seat?.current)", "(seat?.current ?? seat?.next)"],
+  ['view: nobody has a substitute', 'view.ts', "seat?.substitute ?? false", "false"],
+  ['view: a person who is not there', 'view.ts', "if (!person) throw new Error(`there is no ${person_id}`);", "if (!person) return undefined as never;"],
+  ['view: the day of today', 'view.ts', "calendarOf(day + 1)", "calendarOf(day)"],
+  ['view: the dead are counted', 'view.ts', ".filter((p) => !p.died).length", ".length"],
+  ['view: a lowest wage nobody sees', 'view.ts', "state.gov.values?.minimum_hourly_wage ?? 0n", "0n"],
+  ['view: candidates as they came', 'view.ts', "[...m.motion.candidates].sort(compareId)", "[...m.motion.candidates]"],
+  ['view: never a runoff', 'view.ts', "m.reopened > 0", "false"],
+  ['view: those without shares vote', 'view.ts', "(m.roll[person_id] ?? 0) > 0 && ", ""],
+  ['view: the excluded vote', 'view.ts', " && !m.excluded.includes(person_id)", ""],
+  ['view: votes twice', 'view.ts', " && m.votes[person_id] === undefined", ""],
+  ['view: every meeting is an election', 'view.ts', "m.motion.topic === 'elect_manager'", "'candidates' in m.motion || m.motion.topic !== 'elect_manager'"],
+  ['view: everybody sees every business', 'view.ts', "      .filter((o) => o.manager === person_id)\n", ""],
+  ['view: the land of others', 'view.ts', "parcels.filter((p) => p.holder === o.id)", "parcels"],
+  ['view: bare land has a crop', 'view.ts', "own.filter((p) => p.crop).length", "own.length"],
+  ['view: what is held is free money', 'view.ts', "free_money: freeMoney(state, acc)", "free_money: moneyOf(state, acc)"],
+  ['view: what is held is free stock', 'view.ts', "perGood((good) => freeStock(state, acc, good))", "perGood((good) => stockOf(state, acc, good))"],
+  ['view: only what was baked today', 'books.ts', "(goodOf(asset) === good ? sum + amt : sum)", "(asset === good ? sum + amt : sum)"],
+  ['view: what others hold is not free', 'books.ts', "h.acc === acc && isIt", "isIt"],
+  ['view: money and goods are held together', 'books.ts', "(a) => a === NAT)", "() => true)"],
+  // The diary
+  ['measure: a day that was skipped', 'measure.ts', "if (day !== this.today.day + 1) throw", "if (false) throw"],
+  ['measure: events are counted again', 'measure.ts', "this.seen = events.at(-1)?.seq ?? this.seen;", ""],
+  ['measure: nobody had anything at the start', 'measure.ts', ".assets_start = assetsOf(state, this.rules, p.acc)", ".assets_start = 0"],
+  ['measure: hunger goes on after a meal', 'measure.ts', "        this.run.delete(read<{ person_id: string }>(e).person_id);\n", ""],
+  ['measure: the last hunger is the longest', 'measure.ts', "p.longest = Math.max(p.longest, run);", "p.longest = run;"],
+  ['measure: bread of the town is an import', 'measure.ts', "if (source !== 'emergency_import') return;", ""],
+  ['measure: wages that were not paid are paid', 'measure.ts', "Number(gross) - Number(unpaid)", "Number(gross)"],
+  ['measure: a worker counts for ever', 'measure.ts', "    this.workers.clear();\n", ""],
+  ['measure: the wage is rounded down', 'measure.ts', "Math.ceil((Number(job.hourly_wage)", "Math.floor((Number(job.hourly_wage)"],
+  ['measure: a place that was taken is open', 'measure.ts', "if (offer) offer.open--;", ""],
+  ['measure: work that was called off had places', 'measure.ts', "if (!offer || reason !== 'started') return;", "if (!offer) return;"],
+  ['measure: no money for one wage is money', 'measure.ts', ">= BigInt(offer.wage)", "> BigInt(offer.wage)"],
+  ['measure: the quarry makes food', 'measure.ts', "kind === 'farm' || kind === 'bakery'", "kind !== undefined"],
+  ['measure: the bakery makes no food', 'measure.ts', "kind === 'farm' || kind === 'bakery'", "kind === 'farm'"],
+  ['measure: every shift fell for want of money', 'measure.ts', "if (reason !== 'no_funds') return;", ""],
+  ['measure: the harvest is every post', 'measure.ts', " && op.asset === 'wheat'", ""],
+  ['measure: orders of the town for wheat are bread', 'measure.ts', " && order.market.startsWith('bread')", ""],
+  ['measure: sales of the town are purchases', 'measure.ts', "owner.startsWith('gov_') && side === 'buy' && good === 'bread'", "owner.startsWith('gov_') && good === 'bread'"],
+  ['measure: trade is counted on both sides', 'measure.ts', "if (side === 'buy') row.volume", "row.volume"],
+  ['measure: the merchant does not trade', 'measure.ts', "if (owner === merchantOf(state))", "if (false)"],
+  ['measure: old wheat is old bread', 'measure.ts', "lots.filter((l) => goodOf(l.asset) === 'bread')", "lots"],
+  ['measure: bread that is held does not get old', 'measure.ts', "Number(l.free) + sum(l.held.map((h) => Number(h.amt)))", "Number(l.free)"],
+  ['measure: all old bread is from the town', 'measure.ts', "if (owner.startsWith('gov_')) row.town_bread_spoiled", "row.town_bread_spoiled"],
+  ['measure: the dead are alive', 'measure.ts', "filter((p) => !p.died)", "filter(() => true)"],
+  ['measure: programmes have no money', 'measure.ts', "if (hold) return hold.left;", "if (hold) return 0n;"],
+  ['measure: wheat of this minute was there', 'measure.ts', "stockOf(state, bakery.acc, 'wheat') - came", "stockOf(state, bakery.acc, 'wheat')"],
+  ['measure: what was asked for is not seen', 'measure.ts', "(want?.qty ?? 0) - placed", "(want?.qty ?? 0)"],
+  ['measure: a bakery with a plan is judged', 'measure.ts', " || state.plans.seats[bakery.id]?.current", ""],
+  ['measure: no seed in spring', 'measure.ts', " + parcels * production.farm.seed_kg_per_parcel", ""],
+  ['measure: things have no worth', 'measure.ts', " + BigInt(stockOf(state, acc, good)) * price(good)", ""],
+  // The report
+  ['report: parts are rounded down', 'report.ts', "Math.round((part * 10_000) / whole)", "Math.floor((part * 10_000) / whole)"],
+  ['report: nothing of nothing', 'report.ts', "whole === 0 ? 0 : ", ""],
+  ['report: a run without a day', 'report.ts', "if (!last) throw new Error('no day has ended');", "if (!last) return {} as Summary;"],
+  ['report: land without a holder needs seed', 'report.ts', ".filter((p) => p.holder !== null)", ""],
+  ['report: the dead have things', 'report.ts', "people.filter((p) => p.died === null)", "people"],
+  ['report: assets are not in order', 'report.ts', ".map((p) => p.assets).sort((a, b) => a - b)", ".map((p) => p.assets)"],
+  ['report: too much wheat is a gap', 'report.ts', "Math.max(0, springNeed(rules, last.alive, parcels) - last.private_wheat)", "springNeed(rules, last.alive, parcels) - last.private_wheat"],
+  ['report: at the limit is over it', 'report.ts', "ok: value <= limit", "ok: value < limit"],
+  ['report: the dead were never hungry', 'report.ts', "(s.alive + s.died) * s.days", "s.alive * s.days"],
+  ['report: half full is not enough', 'report.ts', "ok: s.town_wheat >= capacity / 2", "ok: s.town_wheat > capacity / 2"],
+  // The command
+  ['main: any number of days', 'main.ts', "if (!Number.isSafeInteger(days) || days < 1) throw", "if (false) throw"],
+  ['main: any society', 'main.ts', "if (!Object.hasOwn(SOCIETIES, values.agents)) throw", "if (!(values.agents in SOCIETIES)) throw"],
+  ['main: the step is passed over', 'main.ts', "...(values.step === undefined ? {} : { step_minutes: Number(values.step) }),", ""],
+  ['main: the folder is left behind', 'main.ts', "if (values.dir === undefined) rmSync", "if (false) rmSync"],
+  ['main: the folder of the user is deleted', 'main.ts', "if (values.dir === undefined) rmSync", "if (true) rmSync"],
+  ['main: the diary is empty', 'main.ts', "    watch: (shard) => diary.observe(shard),\n", "    watch: (shard) => { if (diary.days.length < 1) diary.observe(shard); },\n"],
+  ['main: the seasons are one', 'main.ts', "diary.days.slice(i * DAYS_PER_SEASON, (i + 1) * DAYS_PER_SEASON)", "diary.days.slice(0, DAYS_PER_SEASON)"],
+];
+const LIKELY_SCRIPTED = { agents: 'agents', play: 'play', view: 'view', measure: 'measure', report: 'report', main: 'main' };
 
 const args = process.argv.slice(2);
 const j = args.indexOf('-j');
@@ -1734,12 +1894,12 @@ const most = process.platform === 'win32' ? 2 : 12;
 const jobs = j < 0 ? Math.max(1, Math.min(most, Math.floor(availableParallelism() / 3))) : Number(args.splice(j, 2)[1]);
 const p = args.indexOf('-p');
 const pkg = p < 0 ? 'engine' : args.splice(p, 2)[1];
-if (pkg !== 'engine' && pkg !== 'host') {
-  console.error('check-mutants: -p is engine or host');
+const SETS = { engine: [ENGINE, LIKELY_ENGINE], host: [HOST, LIKELY_HOST], scripted: [SCRIPTED, LIKELY_SCRIPTED] };
+if (!Object.hasOwn(SETS, pkg)) {
+  console.error(`check-mutants: -p is one of ${Object.keys(SETS).join(', ')}`);
   process.exit(2);
 }
-const MUTANTS = pkg === 'host' ? HOST : ENGINE;
-const LIKELY = pkg === 'host' ? LIKELY_HOST : LIKELY_ENGINE;
+const [MUTANTS, LIKELY] = SETS[pkg];
 const wanted = MUTANTS.filter(([name]) => name.includes(args[0] ?? ''));
 if (!(jobs >= 1) || wanted.length === 0) {
   console.error('check-mutants: nothing to do');

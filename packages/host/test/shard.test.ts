@@ -241,6 +241,18 @@ describe('the feed', () => {
     expect(s.feed(null, (seq ?? 0) - 1)).toEqual({ events: [], after: seq });
   });
 
+  it('gives the operator the whole log, from any place and in pieces', () => {
+    const s = lived();
+    const all = logOf(s);
+    expect(all.length).toBeGreaterThan(20);
+    expect(s.history(0)).toEqual(all);
+    expect(s.history(7)).toEqual(all.slice(7));
+    expect(s.history(7, 5)).toEqual(all.slice(7, 12));
+    expect(s.history(all.length - 2, 5)).toEqual(all.slice(-2));
+    expect(s.history(all.length)).toEqual([]);
+    expect(s.history(all.length + 3, 1)).toEqual([]);
+  });
+
   it('gives the same in pages', () => {
     const s = lived();
     const whole = s.feed(per(1), 0, 10_000).events;

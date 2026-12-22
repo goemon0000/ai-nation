@@ -77,6 +77,15 @@ describe('openStore', () => {
     expect(db.prepare('PRAGMA locking_mode').get()).toEqual({ locking_mode: 'exclusive' });
   });
 
+  it('leaves the flushing out only for a run that can be repeated', () => {
+    const store = openStore(join(tempDir(), 'a.db'), { ...IDS, create: true, durable: false });
+    try {
+      expect(pragmaInt((store as unknown as { db: DatabaseSync }).db, 'synchronous')).toBe(0);
+    } finally {
+      store.close();
+    }
+  });
+
   it('refuses everything after close', () => {
     const store = open(join(tempDir(), 'a.db'), true);
     store.close();

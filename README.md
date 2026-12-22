@@ -49,6 +49,7 @@ npm run check
 | `store` | イベントの保存 |
 | `engine` | 世界を進める本体 |
 | `host` | 世界を保存しながら動かす役（コマンドの受付・時計・区画の間の便・復元）。HTTP の口はこれから |
+| `scripted` | 決まった手順で動く住民。町を 360 日動かして、暮らしを数える |
 
 作りの説明は [docs/spec/engine-impl.md](docs/spec/engine-impl.md)、設計の理由は [docs/adr/](docs/adr/) にあります。変更を送る時は [CONTRIBUTING.md](CONTRIBUTING.md) を見てください。
 

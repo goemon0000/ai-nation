@@ -64,6 +64,11 @@ export interface OpenOptions {
   readonly create?: boolean;
   /** How long to wait for another writer to let go, e.g. a process that is just being killed. Default 1000. */
   readonly lock_wait_ms?: number;
+  /**
+   * False: commits are not flushed, and a power loss can take back or damage what was stored. Only for
+   * runs that can be repeated (measurements, tests), where it is many times faster. Default true.
+   */
+  readonly durable?: boolean;
 }
 
 /** Rows fetched at a time by the iterators. */
@@ -112,7 +117,7 @@ export function openStore(path: string, options: OpenOptions): ShardStore {
     const mode = db.prepare('PRAGMA journal_mode = WAL').get() as { journal_mode: string };
     if (mode.journal_mode !== 'wal') throw new StoreError('io', `WAL is not available (${mode.journal_mode})`);
     // A big snapshot makes the WAL grow; give the space back at the next checkpoint.
-    db.exec('PRAGMA synchronous = FULL; PRAGMA journal_size_limit = 67108864');
+    db.exec(`PRAGMA synchronous = ${options.durable === false ? 'OFF' : 'FULL'}; PRAGMA journal_size_limit = 67108864`);
     db.exec('BEGIN IMMEDIATE');
     migrate(db);
     if (isNew) {
