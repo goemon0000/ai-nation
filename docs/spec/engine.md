@@ -234,7 +234,7 @@ interface Ctx {
 - **覚えない**: 台本は記憶も乱数も持たず、見た物だけで決める。だから同じ種なら同じ町になり、止めた所から続けても同じになる。
 - **断られたら出す**: 受付で断られた物も、規則で断られた物も `refused` に数える。台本が正しく動いている町では 0 のはず。
 - **日記**: `Diary` はログを読んで 1 日 1 行を作る。世界は変えない。1 日でも抜けたら止まる。
-- 使い方は `node packages/scripted/src/main.ts --days <日数> --seed <種> --agents none|town|mixed`。結果は economy-0.3-plan.md §1.2。
+- 使い方は `node packages/scripted/src/main.ts --days <日数> --seed <種> --agents none|town|mixed`。結果は economy-0.3-plan.md §1.2・§1.3。何本も並べる時は `TMPDIR` をディスクの上に置く（世界の記録を一時フォルダに書くので、`/tmp` がメモリの機械ではメモリを使い切る）。
 
 ## 9. 未決
 - 行商人の買付予算の調整式（経済の仕様）。

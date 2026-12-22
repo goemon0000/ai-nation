@@ -23,7 +23,7 @@ import type { Flow } from '../src/kernel/module.ts';
 const read = (name: string): any =>
   JSON.parse(readFileSync(new URL(`../../../rules/first-town/${name}`, import.meta.url), 'utf8'));
 export const rules: EngineRules = { ...parseRules(read('economy.json'), read('time.json')), human: parseHuman(read('human.json')) };
-export const RULES_VERSION = 'first-town@0.0.1';
+export const RULES_VERSION = 'first-town@0.0.2';
 export const options = (more: Partial<RuntimeOptions> = {}): RuntimeOptions => ({
   registry: createRegistry(),
   rules,

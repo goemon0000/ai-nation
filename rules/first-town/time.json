@@ -32,7 +32,7 @@
     "bakery_bread_markup_bp": 11000,
     "payout_bp": 5000
   },
-  "distribution": { "working_capital_days": 30 },
+  "distribution": { "working_capital_days": 10 },
   "quotas": { "actions_per_day": 48, "speech_per_day": 24 },
   "decision_task": { "deadline_uptime_ms": 108000000 },
   "daily": { "default_meal_minute": 1140, "town_travel_minutes": 15 }

@@ -122,7 +122,7 @@ describe('the rules', () => {
     writeFileSync(file, time.replace(/\n\s*/g, ' '));
     expect(loadRules(copy).rulesVersion).toBe(RULES_VERSION);
     writeFileSync(file, time.replace('"actions_per_day": 48', '"actions_per_day": 49'));
-    expect(() => loadRules(copy)).toThrow(/not those of first-town@0\.0\.1: give them a new version, with the sha256 [0-9a-f]{64}/);
+    expect(() => loadRules(copy)).toThrow(/not those of first-town@0\.0\.2: give them a new version, with the sha256 [0-9a-f]{64}/);
   });
 
   it('need a version file that can be read as one', () => {

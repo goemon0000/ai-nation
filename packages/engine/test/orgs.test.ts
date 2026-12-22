@@ -872,30 +872,30 @@ describe('季節の分配', () => {
   const EVENING = at(29, 22);
   const paid = (events: readonly EventEnvelope[], org = FARM) => only(events, 'org.dividend_paid@1').filter((d) => d.org_id === org);
 
-  it('30 日分の運転資金を残した現金の半分を、口の比で配る。1 人の額は本人だけに見せる', () => {
+  it('10 日分の運転資金を残した現金の半分を、口の比で配る。1 人の額は本人だけに見せる', () => {
     const t = new Town().quiet();
-    // 農場: 1,500 NAT のうち、賃金 160 枠 × 30 日 と種 150 kg で 1,425 NAT を残す
-    t.pay(TOWN_ACC, t.org().acc, 7);
+    // 農場: 1,500 NAT のうち、賃金 160 枠 × 10 日 と種 150 kg で 625 NAT を残す
+    t.pay(TOWN_ACC, t.org().acc, 47);
     // パン屋: 1 日に賃金 30 枠と小麦 30 kg。ちょうど残す額＋ 6 NAT
-    t.pay(acc(35), t.org(BAKERY).acc, 157_500 - 25_000 + 600);
-    // 採石場: 上限まで掘る賃金の 1,200 NAT ＋ 3 NAT
-    t.pay(TOWN_ACC, t.org(QUARRY).acc, 120_000 - 25_000 + 300);
+    t.pay(acc(35), t.org(BAKERY).acc, 52_500 - 25_000 + 600);
+    // 採石場: 上限まで掘る賃金の 400 NAT ＋ 3 NAT
+    t.pay(TOWN_ACC, t.org(QUARRY).acc, 40_000 - 25_000 + 300);
     t.advance(EVENING - 1);
     const before = all.map((n) => t.cash(acc(n)));
     const farm = t.cash(t.org().acc);
     const events = t.advance(EVENING);
     expect(only(events, 'org.distributed@1')).toEqual([
-      { org_id: FARM, total: '3753', holders: 30 },
+      { org_id: FARM, total: '43773', holders: 30 },
       { org_id: BAKERY, total: '300', holders: 30 },
       { org_id: QUARRY, total: '150', holders: 30 },
     ]);
     expect(events.find((e) => e.type === 'org.distributed@1')?.visibility).toBe('public');
-    // 3,753 を 30 人: 125 ずつと、余り 3 はくじの 3 人
+    // 43,773 を 30 人: 1,459 ずつと、余り 3 はくじの 3 人
     const values = paid(events).map((d) => Number(d.value));
-    expect(values.reduce((a, b) => a + b, 0)).toBe(3753);
-    expect(values.filter((v) => v === 126)).toHaveLength(3);
-    expect(values.filter((v) => v === 125)).toHaveLength(27);
-    expect(farm - t.cash(t.org().acc)).toBe(3753n);
+    expect(values.reduce((a, b) => a + b, 0)).toBe(43_773);
+    expect(values.filter((v) => v === 1460)).toHaveLength(3);
+    expect(values.filter((v) => v === 1459)).toHaveLength(27);
+    expect(farm - t.cash(t.org().acc)).toBe(43_773n);
     all.forEach((n, i) => {
       const mine = only(events, 'org.dividend_paid@1').filter((d) => d.holder === per(n));
       expect(t.cash(acc(n)) - (before[i] as bigint)).toBe(mine.reduce((sum, d) => sum + BigInt(d.value), 0n));
@@ -905,13 +905,31 @@ describe('季節の分配', () => {
     expect(only(t.advance(at(31, 0)), 'org.distributed@1')).toEqual([]);
   });
 
+  it('会社が手元に残す分は、合わせて、始めに持っていたお金より少ない', () => {
+    // 多いと、町のお金が会社にたまって人へ戻らず、1 年たたずに人が食べられなくなる（economy-0.3-plan.md §1.2）
+    const t = new Town().quiet();
+    const orgs = [FARM, BAKERY, QUARRY];
+    const cash = () => orgs.map((org) => t.cash(t.org(org).acc));
+    const start = cash().reduce((a, b) => a + b, 0n);
+    // 始めの 250 NAT では残す分に足りない 2 社へ、500 NAT ずつ渡す。それでも配れなければ、残す分が大きすぎる
+    for (const org of [BAKERY, QUARRY]) t.pay(TOWN_ACC, t.org(org).acc, 50_000);
+    t.advance(EVENING - 1);
+    const before = cash();
+    const totals = only(t.advance(EVENING), 'org.distributed@1').map((d) => BigInt(d.total));
+    expect(totals.every((total) => total > 0n)).toBe(true);
+    // 半分を配ったので、残す分 = 手元 − 配った額 × 2
+    const kept = before.map((b, i) => b - 2n * (totals[i] as bigint)).reduce((a, b) => a + b, 0n);
+    expect(kept).toBeGreaterThan(0n);
+    expect(kept).toBeLessThan(start);
+  });
+
   it('上限が 1 回分で割り切れなくても、最後の 1 回の賃金を残す', () => {
-    // 12 枠で 3 個。1 日 40 個までなら 14 回 = 168 枠で、30 日に 1,260 NAT
+    // 12 枠で 3 個。1 日 40 個までなら 14 回 = 168 枠で、10 日に 420 NAT
     const { production } = rules.economy;
     const quarry = { ...production.quarry, slots: 12, material: 3 };
     const inThrees = { ...longSteps, economy: { ...rules.economy, production: { ...production, quarry } } };
     const t = new Town(options({ registry, rules: inThrees })).quiet();
-    t.pay(TOWN_ACC, t.org(QUARRY).acc, 126_000 - 25_000 + 300);
+    t.pay(TOWN_ACC, t.org(QUARRY).acc, 42_000 - 25_000 + 300);
     t.advance(EVENING);
     expect(only(t.events, 'org.distributed@1')).toContainEqual({ org_id: QUARRY, total: '150', holders: 30 });
   });
@@ -926,7 +944,7 @@ describe('季節の分配', () => {
     // 経営者は動いているので、決めの無い分配率はいつもの 50%。閉じた事業体は配らない
     t.advance(EVENING);
     expect(only(t.events, 'org.distributed@1')).toEqual([
-      { org_id: FARM, total: '3750', holders: 30 },
+      { org_id: FARM, total: '43750', holders: 30 },
       { org_id: QUARRY, total: '0', holders: 30 },
     ]);
   });
@@ -969,17 +987,19 @@ describe('季節の分配', () => {
 
   it('町が立て替えた救済は、配る分から先に返す', () => {
     const t = new Town().quiet();
-    t.put('relief', ['advances', per(1)], '100n').put('relief', ['advances', per(2)], '500n');
+    t.put('relief', ['advances', per(1)], '100n').put('relief', ['advances', per(2)], '2000n');
+    // 1 人 1,459 ちょうどになる分
+    t.pay(TOWN_ACC, t.org().acc, 40);
     t.advance(EVENING - 1);
     const [one, two, town] = [acc(1), acc(2), TOWN_ACC].map((a) => t.cash(a)) as [bigint, bigint, bigint];
     const events = t.advance(EVENING);
     expect(paid(events).slice(0, 3).map((d) => [d.holder, d.value, d.repaid])).toEqual([
-      [per(1), '125', '100'],
-      [per(2), '125', '125'],
-      [per(3), '125', '0'],
+      [per(1), '1459', '100'],
+      [per(2), '1459', '1459'],
+      [per(3), '1459', '0'],
     ]);
-    expect([t.cash(acc(1)) - one, t.cash(acc(2)) - two, t.cash(TOWN_ACC) - town]).toEqual([25n, 0n, 225n]);
-    expect(t.state.relief.advances).toEqual({ [per(2)]: 375n });
+    expect([t.cash(acc(1)) - one, t.cash(acc(2)) - two, t.cash(TOWN_ACC) - town]).toEqual([1359n, 0n, 1559n]);
+    expect(t.state.relief.advances).toEqual({ [per(2)]: 541n });
   });
 
   it('手で配る命令は無い', () => {
