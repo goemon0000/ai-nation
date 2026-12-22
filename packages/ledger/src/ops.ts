@@ -1,4 +1,4 @@
-// LedgerOp: the seven operations as written in the `ledger` field of events (ADR-0014 §3, §5).
+// LedgerOp: the eight operations as written in the `ledger` field of events (ADR-0014 §3, §5).
 
 import { EntityIdString, GameMinuteInteger } from '@ai-nation/core';
 import { Type, type Static, type TProperties } from '@sinclair/typebox';
@@ -53,8 +53,9 @@ export const UseOp = obj({
 });
 export const ReleaseOp = obj({ op: Type.Literal('release'), hold: HoldIdString, amt: AmountString });
 export const CloseOp = obj({ op: Type.Literal('close'), hold: HoldIdString });
+export const RetireOp = obj({ op: Type.Literal('retire'), asset: AssetName });
 
-export const LedgerOp = Type.Union([OpenOp, PostOp, RelabelOp, HoldOp, UseOp, ReleaseOp, CloseOp]);
+export const LedgerOp = Type.Union([OpenOp, PostOp, RelabelOp, HoldOp, UseOp, ReleaseOp, CloseOp, RetireOp]);
 export type LedgerOp = Static<typeof LedgerOp>;
 export type OpenOp = Static<typeof OpenOp>;
 export type PostOp = Static<typeof PostOp>;
@@ -63,10 +64,11 @@ export type HoldOp = Static<typeof HoldOp>;
 export type UseOp = Static<typeof UseOp>;
 export type ReleaseOp = Static<typeof ReleaseOp>;
 export type CloseOp = Static<typeof CloseOp>;
+export type RetireOp = Static<typeof RetireOp>;
 
 // One checker per kind: faster than the union, and the error names the field that is wrong.
 const CHECKS = new Map(
-  [OpenOp, PostOp, RelabelOp, HoldOp, UseOp, ReleaseOp, CloseOp].map((s) => [
+  [OpenOp, PostOp, RelabelOp, HoldOp, UseOp, ReleaseOp, CloseOp, RetireOp].map((s) => [
     s.properties.op.const as string,
     TypeCompiler.Compile(s),
   ]),

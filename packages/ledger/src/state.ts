@@ -74,15 +74,19 @@ export interface LedgerDerived {
   held: Map<string, Map<string, bigint>>;
   /** Account -> good -> assets with a balance, in compareAsset order. No empty entries. */
   lots: Map<string, Map<string, string[]>>;
+  /** Asset -> number of accounts inside the town with a balance. No zero entries. */
+  holders: Map<string, number>;
 }
 
 export function deriveLedger(state: Readonly<LedgerState>): LedgerDerived {
-  const derived: LedgerDerived = { accountByOwner: new Map(), held: new Map(), lots: new Map() };
+  const derived: LedgerDerived = { accountByOwner: new Map(), held: new Map(), lots: new Map(), holders: new Map() };
   for (const [acc, a] of Object.entries(state.accounts)) {
     if (a.owner !== null) derived.accountByOwner.set(a.owner, acc);
   }
   for (const [acc, assets] of Object.entries(state.balances)) {
+    const inside = own(state.accounts, acc)?.kind !== 'external';
     for (const asset of Object.keys(assets)) {
+      if (inside) derived.holders.set(asset, (derived.holders.get(asset) ?? 0) + 1);
       const lots = inner(derived.lots, acc);
       const list = lots.get(goodOf(asset));
       if (list) list.push(asset);

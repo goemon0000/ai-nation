@@ -1,7 +1,7 @@
 // Checking and applying operations (ADR-0014 §5). The same code runs on the state and on a trial.
 
 import { isEntityId } from '@ai-nation/core';
-import { NAT, goodOf } from './assets.ts';
+import { NAT, goodOf, lotOf } from './assets.ts';
 import { LedgerError } from './errors.ts';
 import {
   assertLedgerOp,
@@ -12,6 +12,7 @@ import {
   type PostOp,
   type RelabelOp,
   type ReleaseOp,
+  type RetireOp,
   type UseOp,
 } from './ops.ts';
 import {
@@ -86,6 +87,8 @@ function runOp(store: LedgerStore, op: LedgerOp): void {
       return release(store, op);
     case 'close':
       return close(store, op);
+    case 'retire':
+      return retire(store, op);
   }
 }
 
@@ -196,6 +199,22 @@ function close(store: LedgerStore, { hold: id }: CloseOp): void {
   if (h.left > 0n) giveBack(store, id, h.left);
   store.setHold(id, { ...store.hold(id), closing: true });
   removeFinished(store, id); // stays, closing, while it has children
+}
+
+/**
+ * Folds the external rows of a lot that is gone from the town into the rows of the good without a
+ * lot. Every sum stays as it was: per asset, per good on ext:relabel, and per external account.
+ */
+function retire(store: LedgerStore, { asset }: RetireOp): void {
+  if (lotOf(asset) === null) throw new LedgerError('BAD_ASSET', `${asset} is not a lot`);
+  const n = store.holders(asset);
+  if (n > 0) throw new LedgerError('LOT_IN_USE', `${n} accounts have ${asset}`);
+  for (const acc of EXTERNAL_ACCOUNTS) {
+    const amount = store.findAccount(acc) ? store.balance(acc, asset) : 0n;
+    if (amount === 0n) continue;
+    store.addToBalance(acc, asset, -amount);
+    store.addToBalance(acc, goodOf(asset), amount);
+  }
 }
 
 /** Moves `n` from the hold to the nearest ancestor that is still open, or makes it available. */

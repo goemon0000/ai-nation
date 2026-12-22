@@ -1,6 +1,6 @@
 // The checks must see damage: each case breaks a sound state by hand.
 import { describe, expect, it } from 'vitest';
-import { checkLedger, checkLedgerDerived, deriveLedger, type LedgerDerived } from '../src/index.ts';
+import { checkLedger, checkLedgerDerived, deriveLedger, emptyLedger, type LedgerDerived } from '../src/index.ts';
 import { ANN, BOB, TOWN, hld, town, type Book } from './helpers.ts';
 
 type Loose = any;
@@ -52,6 +52,10 @@ const STATE_DAMAGE: [string, (s: Loose) => void, RegExp][] = [
 ];
 
 describe('checkLedger', () => {
+  it('an empty ledger is sound', () => {
+    expect(checkLedger(emptyLedger())).toEqual([]);
+    expect(checkLedgerDerived(emptyLedger(), deriveLedger(emptyLedger()))).toEqual([]);
+  });
   it('finds nothing in a sound state', () => {
     expect(checkLedger(sample().state)).toEqual([]);
   });
@@ -70,6 +74,7 @@ const INDEX_DAMAGE: [string, (d: LedgerDerived) => void, RegExp][] = [
   ['a leftover empty map', (d) => d.held.set(BOB, new Map()), /held acc_20001: should not be there/],
   ['lots out of order', (d) => d.lots.get(ANN)?.get('bread')?.reverse(), /lots acc_10001 bread: bread:12,bread:9, expected bread:9,bread:12/],
   ['a missing lot', (d) => d.lots.get(ANN)?.get('bread')?.pop(), /lots acc_10001 bread/],
+  ['a wrong number of holders', (d) => d.holders.set('bread:12', 2), /holders bread:12: 2, expected 1/],
   ['a missing owner', (d) => d.accountByOwner.delete('per_10001'), /accountByOwner per_10001: undefined, expected acc_10001/],
 ];
 

@@ -134,6 +134,7 @@ export function checkLedgerDerived(state: Readonly<LedgerState>, derived: Ledger
   compare('accountByOwner', derived.accountByOwner, fresh.accountByOwner);
   compare('held', derived.held, fresh.held);
   compare('lots', derived.lots, fresh.lots);
+  compare('holders', derived.holders, fresh.holders);
   return bad;
 }
 

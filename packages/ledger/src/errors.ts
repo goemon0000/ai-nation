@@ -6,7 +6,8 @@ export type LedgerErrorCode =
   | 'OWNER_HAS_ACCOUNT'
   | 'NO_ACCOUNT'
   | 'BAD_LEGS' // legs do not add up to 0, or name an account twice
-  | 'BAD_ASSET' // relabel between goods, NAT through a goods account, child with another asset
+  | 'BAD_ASSET' // relabel between goods, NAT through a goods account, child with another asset, retire without a lot
+  | 'LOT_IN_USE' // retire while somebody in the town still has some
   | 'INSUFFICIENT' // more than the available amount or than what is left of a hold
   | 'HOLD_EXISTS'
   | 'NO_HOLD'

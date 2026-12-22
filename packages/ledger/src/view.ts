@@ -19,6 +19,8 @@ export abstract class LedgerView {
   abstract accountOf(owner: string): string | undefined;
   /** Undefined when it never existed or is finished. The object never changes afterwards. */
   abstract findHold(id: string): Hold | undefined;
+  /** How many accounts inside the town (entities and transit) have a balance of the asset. */
+  abstract holders(asset: string): number;
   protected abstract readBalance(acc: string, asset: string): bigint;
   protected abstract readHeld(acc: string, asset: string): bigint;
   /** Assets of a good with a balance, in compareAsset order. */
@@ -129,6 +131,10 @@ export class StateStore extends LedgerStore {
     return own(this.state.holds, id);
   }
 
+  holders(asset: string): number {
+    return this.derived.holders.get(asset) ?? 0;
+  }
+
   protected readBalance(acc: string, asset: string): bigint {
     return own(own(this.state.balances, acc), asset) ?? 0n;
   }
@@ -160,7 +166,15 @@ export class StateStore extends LedgerStore {
     }
   }
 
+  private addHolder(acc: string, asset: string, n: 1 | -1): void {
+    if (this.account(acc).kind === 'external') return;
+    const count = this.holders(asset) + n;
+    if (count > 0) this.derived.holders.set(asset, count);
+    else this.derived.holders.delete(asset);
+  }
+
   private addLot(acc: string, asset: string): void {
+    this.addHolder(acc, asset, 1);
     const lots = inner(this.derived.lots, acc);
     const list = lots.get(goodOf(asset));
     if (!list) {
@@ -173,6 +187,7 @@ export class StateStore extends LedgerStore {
   }
 
   private removeLot(acc: string, asset: string): void {
+    this.addHolder(acc, asset, -1);
     const lots = inner(this.derived.lots, acc);
     const rest = (lots.get(goodOf(asset)) ?? []).filter((x) => x !== asset);
     if (rest.length > 0) lots.set(goodOf(asset), rest);
@@ -218,6 +233,17 @@ export class OverlayStore extends LedgerStore {
   findHold(id: string): Hold | undefined {
     const h = this.holds.get(id);
     return h === undefined ? this.base.findHold(id) : (h ?? undefined);
+  }
+
+  holders(asset: string): number {
+    let n = this.base.holders(asset);
+    for (const [acc, changed] of this.balances) {
+      const amount = changed.get(asset);
+      if (amount === undefined || this.account(acc).kind === 'external') continue;
+      const before = this.inBase(acc) ? this.base.balance(acc, asset) : 0n;
+      n += (amount === 0n ? 0 : 1) - (before === 0n ? 0 : 1);
+    }
+    return n;
   }
 
   protected readBalance(acc: string, asset: string): bigint {

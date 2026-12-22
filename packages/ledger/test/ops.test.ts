@@ -276,3 +276,45 @@ describe('contract and conversion', () => {
     expect(deriveLedger(back)).toEqual(b.derived);
   });
 });
+
+describe('retire', () => {
+  const eat: LedgerOp = { op: 'post', asset: 'bread:9', legs: [[ANN, '-5'], ['ext:consume', '5']] };
+
+  it('folds the external rows of a lot that is gone into the good', () => {
+    const b = town();
+    b.run(
+      eat,
+      { op: 'relabel', acc: ANN, from: 'wheat', to: 'wheat:bake', amt: '30' },
+      { op: 'post', asset: 'wheat:bake', legs: [[ANN, '-30'], ['ext:consume', '30']] },
+    );
+    const before = ['ext:produce', 'ext:consume', 'ext:relabel'].flatMap((acc) =>
+      ['bread', 'wheat'].map((good) => b.view.goodBalance(acc, good)),
+    );
+    b.run({ op: 'retire', asset: 'bread:9' }, { op: 'retire', asset: 'wheat:bake' });
+    const after = ['ext:produce', 'ext:consume', 'ext:relabel'].flatMap((acc) =>
+      ['bread', 'wheat'].map((good) => b.view.goodBalance(acc, good)),
+    );
+    expect(after).toEqual(before);
+    expect(b.state.balances['ext:produce']).toEqual({ bread: -5n, 'bread:12': -7n, wheat: -100n });
+    expect(b.state.balances['ext:consume']).toEqual({ bread: 5n, wheat: 30n });
+    expect(b.state.balances['ext:relabel']).toBeUndefined();
+  });
+  it('is refused while somebody has some, in the state and in a trial', () => {
+    const b = town();
+    b.refuses('LOT_IN_USE', { op: 'retire', asset: 'bread:9' });
+    b.refuses('LOT_IN_USE', eat, { op: 'post', asset: 'bread:9', legs: [['ext:produce', '-1'], ['transit', '1']] }, { op: 'retire', asset: 'bread:9' });
+    const trial = startTrial(b.view);
+    trial.apply([eat]);
+    expect([trial.holders('bread:9'), b.view.holders('bread:9')]).toEqual([0, 1]);
+    trial.apply([{ op: 'retire', asset: 'bread:9' }]);
+    expect(trial.balance('ext:produce', 'bread')).toBe(-5n);
+  });
+  it('needs a lot, and does nothing for one without rows', () => {
+    const b = town();
+    b.refuses('BAD_ASSET', { op: 'retire', asset: 'wheat' });
+    b.refuses('BAD_ASSET', { op: 'retire', asset: 'NAT' });
+    const hash = stateHash(b.state);
+    b.run({ op: 'retire', asset: 'bread:3' });
+    expect(stateHash(b.state)).toBe(hash);
+  });
+});
