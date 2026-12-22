@@ -1,6 +1,6 @@
 // Orders, prices and the peddler: every event that changes them (slice in kernel/slices/market.ts).
 import { compareId, compareStr, MINUTES_PER_DAY, mulQty, toGameTime, type EntityId, type EventEnvelope } from '@ai-nation/core';
-import { amtToQty, EXT, goodOf, NAT, qtyToAmt, startTrial, type LedgerOp, type LedgerTrial, type LedgerView } from '@ai-nation/ledger';
+import { amtToQty, compareAsset, EXT, goodOf, NAT, qtyToAmt, startTrial, type LedgerOp, type LedgerTrial, type LedgerView } from '@ai-nation/ledger';
 import { referencePrice, type GoodId, type Side } from '@ai-nation/rules';
 import type { CommonData } from '../kernel/apply.ts';
 import { accept, refuse, type Checked, type Ctx, type NewEvent, type ReadCtx, type StateModule } from '../kernel/module.ts';
@@ -47,6 +47,7 @@ interface ChangeApplied {
 interface OrderRef { id: string; market: OrderMarket }
 interface OrdersClosed { owner: string; reason: CloseReason; orders: OrderRef[] }
 interface OrdersShrunk { owner: string; asset: string; orders: (OrderRef & { qty: number; left: number })[] }
+interface OrderUsed extends OrderRef { owner: string; for: 'meal' | 'emergency'; qty: number; left: number }
 interface Settled {
   market: AuctionName;
   good: OrderMarket;
@@ -177,6 +178,10 @@ export const market: StateModule<'market'> = {
     'market.orders_shrunk@1': (own, event, all) => {
       for (const o of data<OrdersShrunk>(event).orders) keep(own, o.id, o.left, all);
     },
+    'market.order_used@1': (own, event, all) => {
+      const o = data<OrderUsed>(event);
+      keep(own, o.id, o.left, all);
+    },
     'market.settled@1': (own, event, all) => {
       const d = data<Settled>(event);
       for (const f of d.fills) {
@@ -252,6 +257,10 @@ export const market: StateModule<'market'> = {
     'market.orders_shrunk@1': (index, event) => {
       const d = data<OrdersShrunk>(event);
       for (const o of d.orders) if (o.left === 0) unindex(index, d.owner, o.market, o.id);
+    },
+    'market.order_used@1': (index, event) => {
+      const o = data<OrderUsed>(event);
+      if (o.left === 0) unindex(index, o.owner, o.market, o.id);
     },
     'market.settled@1': (index, event, state) => {
       const d = data<Settled>(event);
@@ -592,6 +601,52 @@ export function shrinkOrders(ctx: Ctx, asset: string): void {
       ledger: list.flatMap(({ holds }) => holds.map((hold): LedgerOp => ({ op: 'close', hold }))),
     });
   }
+}
+
+/** Goods of an order go another way than through an auction. */
+function useOrder(ctx: Ctx, o: Readonly<Order>, why: OrderUsed['for'], qty: number, ledger: LedgerOp[]): void {
+  ctx.emit({
+    type: 'market.order_used@1',
+    visibility: scopeOf(o.owner),
+    data: { id: o.id, market: o.market, owner: o.owner, for: why, qty, left: o.left - qty } satisfies OrderUsed,
+    ledger,
+  });
+}
+
+/** The order to sell bread that `owner` can eat `qty` pieces out of: the one with the oldest lot. */
+export function breadOnSale(ctx: ReadCtx, owner: string, qty: number): Readonly<Order> | null {
+  const oldest = (o: Order): string => ctx.ledger.hold(o.hold).asset;
+  let best: Order | null = null;
+  for (const id of ctx.derived.market.by_owner[owner] ?? []) {
+    const o = orderOf(ctx.state.market, id);
+    if (o.market !== 'bread' || o.side !== 'sell' || o.left < qty) continue;
+    if (!best || compareAsset(oldest(o), oldest(best)) < 0) best = o;
+  }
+  return best;
+}
+
+/** The owner eats bread that was for sale (time.md §8). `ate` marks the meal, before this. */
+export function eatOnSale(ctx: Ctx, order: Readonly<Order>, qty: number): void {
+  let need = qtyToAmt(qty);
+  const ledger: LedgerOp[] = [];
+  for (const hold of holdsOf(order)) {
+    if (need === 0n) break;
+    const have = ctx.ledger.holdLeft(hold);
+    const take = have < need ? have : need;
+    ledger.push({ op: 'use', hold, legs: [[EXT.consume, `${take}`]] });
+    need -= take;
+  }
+  useOrder(ctx, order, 'meal', qty, ledger);
+}
+
+/**
+ * The emergency sale has served one piece of an order to buy bread, and has taken `paid` out of its
+ * money. What the owner had offered above that is free again.
+ */
+export function serveOrder(ctx: Ctx, order: Readonly<Order>, paid: bigint): void {
+  const rest = order.limit - paid;
+  if (rest < 0n) throw new Error(`${order.id} does not pay ${paid}`);
+  useOrder(ctx, order, 'emergency', 1, rest > 0n ? [{ op: 'release', hold: order.hold, amt: `${rest}` }] : []);
 }
 
 /** `wheat_release`: the town sells. `wheat_buyback`: the town buys. Both out of the orders for wheat. */

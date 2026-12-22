@@ -19,7 +19,7 @@ import {
   returnRations,
   useRation,
 } from '../src/state/relief.ts';
-import { acc, advanceShapes, at, crashEverywhere, options, per, replayOnly, rules, run, Script } from './harness.ts';
+import { acc, advanceShapes, at, crashEverywhere, options, per, reliefByHand, replayOnly, rules, run, Script } from './harness.ts';
 
 /** 口座は、4 人の次に町、その次に行商人。 */
 const TOWN = acc(5);
@@ -90,7 +90,7 @@ const opt = options({
       ...parts.modules.filter((m) => m !== people && m.slice !== 'gov'),
       gov,
     ],
-    flows: [...parts.flows, tester],
+    flows: [...reliefByHand(parts.flows, 'relief.assess', 'day.close'), tester],
     ownerless: parts.ownerless.filter((s) => s !== 'gov'),
   }),
 });
@@ -121,7 +121,7 @@ const IMPORT = 'emergency_import';
 describe('the day of relief', () => {
   it('opens with the people in need, in order, for the operator only', () => {
     const r = world().do(['open', [per(3), per(1)]]).run();
-    expect(r.relief.today).toEqual({ day: 0, eligible: [per(1), per(3)], kept: {}, short: {} });
+    expect(r.relief.today).toEqual({ day: 0, eligible: [per(1), per(3)], kept: {}, short: {}, unfilled: [], sold: [] });
     expect(of(r.events, 'relief.assessed@1').map((e) => e.visibility)).toEqual(['admin']);
   });
 
@@ -135,18 +135,20 @@ describe('the day of relief', () => {
   });
 
   it('becomes yesterday, and the rations start again', () => {
-    const s = world().do(['bread', TOWN, 'bread:0', 2], ['open', [per(2), per(3)]], ['grant', per(2), 'town_stock'], ['grant', per(4), IMPORT, byTown]);
+    // 19:00 の食事の後（取り置きは食事で食べる）
+    const s = world().advance(at(0, 20)).do(['bread', TOWN, 'bread:0', 2], ['open', [per(2), per(3)]], ['grant', per(2), 'town_stock'], ['grant', per(4), IMPORT, byTown]);
     s.do(['short', per(3), ['town_stock']], ['use', per(2)]).advance(at(1, 0));
     expect(() => new Days(PEOPLE).advance(0).do(['town'], ['bread', TOWN, 'bread:0', 1], ['open', []], ['grant', per(2), 'town_stock'], ['close']).run()).toThrow('bread of day 0 is still kept');
     const r = s.do(['return'], ['close'], ['open', [per(2)]], ['grant', per(2), 'town_stock']).run();
     expect(r.returned).toEqual([true, true, true, true]);
-    expect(r.relief.yesterday).toEqual({ day: 0, eligible: [per(2), per(3), per(4)], kept: {}, short: { [per(3)]: ['town_stock'] } });
+    expect(r.relief.yesterday).toEqual({ day: 0, eligible: [per(2), per(3), per(4)], kept: {}, short: { [per(3)]: ['town_stock'] }, unfilled: [], sold: [] });
     expect(r.relief.today?.day).toBe(1);
     expect(r.relief.rations).toEqual({ day: 1, imported: 0, got: { [per(2)]: 'town_stock' } });
   });
 
   it('tells the public numbers, not names', () => {
-    const s = world().do(['bread', TOWN, 'bread:0', 1], ['open', [per(2), per(3)]], ['grant', per(2), 'town_stock'], ['short', per(3), ['town_stock']]);
+    // 19:00 の食事の後（取り置きは食事で食べる）
+    const s = world().advance(at(0, 20)).do(['bread', TOWN, 'bread:0', 1], ['open', [per(2), per(3)]], ['grant', per(2), 'town_stock'], ['short', per(3), ['town_stock']]);
     const r = s.do(['grant', per(4), IMPORT, byTown], ['use', per(2)], ['transfer', per(2), 5]).advance(at(1, 0)).do(['return'], ['close'], ['drop']).run();
     const mine = r.events.filter((e) => e.type.startsWith('relief.'));
     expect(mine.filter((e) => e.visibility === 'public').map((e) => [e.type, e.data])).toEqual([
@@ -360,9 +362,15 @@ describe('invariants', () => {
   });
 
   it('notice bad lists of people', () => {
-    expect(broken(open, (_, r) => r.today.eligible.reverse())).toContain('bad list of people');
-    expect(broken(open, (_, r) => r.today.eligible.push(per(3)))).toContain('bad list of people');
-    expect(broken(closed, (_, r) => r.yesterday.eligible.push(per(9)))).toContain('bad list of people');
+    expect(broken(open, (_, r) => r.today.eligible.reverse())).toContain('bad list eligible');
+    expect(broken(open, (_, r) => r.today.eligible.push(per(3)))).toContain('bad list eligible');
+    expect(broken(closed, (_, r) => r.yesterday.eligible.push(per(9)))).toContain('bad list eligible');
+    expect(broken(closed, (_, r) => r.yesterday.unfilled.push(per(9)))).toContain('bad list unfilled');
+    expect(broken(open, (_, r) => r.today.sold.push(per(4), per(3)))).toContain('bad list sold');
+    expect(broken(open, (_, r) => r.today.unfilled.push(per(2)))).toContain('counts twice');
+    expect(broken(open, (_, r) => (r.today.sold.push(per(4)), r.today.unfilled.push(per(4))))).toContain('or sold bread');
+    expect(broken(closed, (_, r) => r.recent.push(9))).toContain('bad count of the last days');
+    expect(broken(closed, (_, r) => r.recent.unshift(...Array(7).fill(0)))).toContain('bad count of the last days');
     expect(broken(closed, (_, r) => (r.yesterday.short[per(4)] = ['town_stock']))).toContain('without need or reason');
     expect(broken(open, (_, r) => (r.today.short[per(3)] = []))).toContain('without need or reason');
     expect(broken(open, (_, r) => (r.today.short[per(2)] = ['town_stock']))).toContain('went short with bread');

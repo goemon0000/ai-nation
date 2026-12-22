@@ -1,34 +1,16 @@
 // The weather of the year and the harvest (economy §5, time.md §8). Sowing and tending come with the
 // end of the shifts: shared/work.ts.
 import { calendarOf, toGameTime } from '@ai-nation/core';
-import { amtToQty, qtyToAmt } from '@ai-nation/ledger';
+import { qtyToAmt } from '@ai-nation/ledger';
 import { drawYearWeather, forecast, harvestYield, storeWithinCapacity, type YearWeather } from '@ai-nation/rules';
-import type { Flow, ReadCtx } from '../kernel/module.ts';
+import type { Flow } from '../kernel/module.ts';
 import { announceForecast, harvest, rollWeather } from '../state/land.ts';
+import { stores } from './shared/stores.ts';
 
 /** Null in winter: nothing grows. */
 function coefOf(weather: Readonly<YearWeather> | null, season: string): number | null {
   if (!weather) throw new Error('the weather of the year is not known');
   return Object.hasOwn(weather.coef_bp, season) ? weather.coef_bp[season as keyof YearWeather['coef_bp']] : null;
-}
-
-/**
- * Wheat in the stores that `owner` uses, and the room in them. The town has its own; all the others
- * share the private ones (economy §12 gives one number for them). A granary adds to the stores of its owner.
- * The peddler keeps the wheat elsewhere.
- */
-function stores(ctx: ReadCtx, owner: string): { stock: number; capacity: number } {
-  const { gov, ledger, market, production } = ctx.state;
-  const e = ctx.rules.economy;
-  const ofTown = (id: string | null): boolean => gov.town !== null && id === gov.town.id;
-  const town = ofTown(owner);
-  let stock = 0n;
-  for (const [acc, a] of Object.entries(ledger.accounts)) {
-    if (a.kind === 'entity' && a.owner !== market.merchant?.id && ofTown(a.owner) === town) stock += ctx.ledger.goodBalance(acc, 'wheat');
-  }
-  const granaries = Object.values(production.facilities).filter((f) => f.kind === 'granary' && ofTown(f.owner) === town).length;
-  const first = town ? e.genesis.town_wheat_capacity_kg : e.genesis.private_wheat_capacity_kg;
-  return { stock: amtToQty(stock), capacity: first + granaries * e.production.granary.added_capacity_kg };
 }
 
 export const farming: Flow = {

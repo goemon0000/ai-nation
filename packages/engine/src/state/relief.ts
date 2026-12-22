@@ -10,6 +10,8 @@ import { insertSorted } from '../kernel/sorted.ts';
 const RATION = 'ration';
 /** Today and the 90 days before it (`relief.addback_days`): what the assessment looks back on. */
 const MAX_TRANSFER_DAYS = 91;
+/** `relief.reserve_window_days`: how far back the reserve of the town looks. */
+const RECENT_DAYS = 7;
 
 interface Assessed { day: number; eligible: string[] }
 interface Allocated {
@@ -26,6 +28,8 @@ interface Shortfall { person_id: string; day: number; reasons: ReliefShortReason
 interface Consumed { person_id: string; day: number }
 interface Returned { day: number; persons: string[] }
 interface DayClosed { day: number; next_day: number; eligible: number; short: number; imported: number }
+interface BuyerUnfilled { person_id: string; day: number }
+interface BreadSold { day: number; persons: string[] }
 interface TransferRecorded { person_id: string; day: number; value: string }
 interface TransfersDropped { before: number }
 
@@ -46,7 +50,7 @@ export const relief: StateModule<'relief'> = {
     'relief.assessed@1': (own, event) => {
       const { day, eligible } = data<Assessed>(event);
       if (own.today) throw new Error(`relief of day ${own.today.day} is still open`);
-      own.today = { day, eligible: [...eligible], kept: {}, short: {} };
+      own.today = { day, eligible: [...eligible], kept: {}, short: {}, unfilled: [], sold: [] };
       own.rations = { day, imported: 0, got: {} };
     },
     'relief.allocated@1': (own, event) => {
@@ -75,9 +79,21 @@ export const relief: StateModule<'relief'> = {
     },
     'relief.day_closed@1': (own, event) => {
       const { day, next_day } = data<DayClosed>(event);
-      own.yesterday = dayOf(own, day);
+      const closed = dayOf(own, day);
+      own.yesterday = closed;
       own.today = null;
+      own.recent = [...own.recent, closed.eligible.length].slice(-RECENT_DAYS);
       own.rations = { day: next_day, imported: 0, got: {} };
+    },
+    'relief.buyer_unfilled@1': (own, event) => {
+      const { person_id, day } = data<BuyerUnfilled>(event);
+      insertSorted(dayOf(own, day).unfilled, person_id, compareId);
+    },
+    'relief.bread_sold@1': (own, event) => {
+      const { day, persons } = data<BreadSold>(event);
+      const today = dayOf(own, day);
+      for (const id of persons) insertSorted(today.sold, id, compareId);
+      today.unfilled = today.unfilled.filter((id) => !persons.includes(id));
     },
     'relief.transfer_recorded@1': (own, event) => {
       const { person_id, day, value } = data<TransferRecorded>(event);
@@ -95,7 +111,7 @@ export const relief: StateModule<'relief'> = {
   derive: () => null,
   invariants: (state) => {
     const out: string[] = [];
-    const { today, yesterday, rations, transfers } = state.relief;
+    const { today, yesterday, recent, rations, transfers } = state.relief;
     const { holds, accounts } = state.ledger;
     const persons = state.people.persons;
     const now = toGameTime(state.progress.now).day;
@@ -121,13 +137,22 @@ export const relief: StateModule<'relief'> = {
 
     for (const d of [today, yesterday]) {
       if (!d) continue;
-      if (d.eligible.some((id, i) => !persons[id] || (i > 0 && compareId(d.eligible[i - 1] as string, id) >= 0))) {
-        out.push(`relief: bad list of people in need on day ${d.day}`);
+      for (const list of ['eligible', 'unfilled', 'sold'] as const) {
+        const ids = d[list];
+        if (ids.some((id, i) => !persons[id] || (i > 0 && compareId(ids[i - 1] as string, id) >= 0))) {
+          out.push(`relief: bad list ${list} of day ${d.day}`);
+        }
+      }
+      for (const id of d.unfilled) {
+        if (d.sold.includes(id) || d.eligible.includes(id)) out.push(`relief: ${id} counts twice, or sold bread`);
       }
       for (const [id, reasons] of Object.entries(d.short)) {
         if (!d.eligible.includes(id) || reasons.length === 0) out.push(`relief: ${id} went short without need or reason`);
         if (d === today && rations.got[id]) out.push(`relief: ${id} went short with bread`);
       }
+    }
+    if (recent.length > RECENT_DAYS || (yesterday && recent.at(-1) !== yesterday.eligible.length)) {
+      out.push('relief: bad count of the last days');
     }
     for (const [id, days] of Object.entries(transfers)) {
       const list = Object.entries(days);
@@ -281,6 +306,39 @@ export function closeReliefDay(ctx: Ctx): void {
       imported: rations.imported,
     } satisfies DayClosed,
   });
+}
+
+/**
+ * A person who had no bread because the town had none to sell: more wheat goes to the bakeries
+ * tomorrow. Nobody counts twice, and nobody who is in need already or parted with bread today.
+ */
+export function recordUnfilled(ctx: Ctx, person_id: string): void {
+  const open = ctx.state.relief.today;
+  if (!open || open.unfilled.includes(person_id) || open.sold.includes(person_id) || open.eligible.includes(person_id)) return;
+  ctx.emit({
+    type: 'relief.buyer_unfilled@1',
+    visibility: 'admin',
+    data: { person_id, day: open.day } satisfies BuyerUnfilled,
+  });
+}
+
+/** People who sold bread of their own or gave it away. They do not count as unfilled today. */
+export function recordBreadSold(ctx: Ctx, persons: readonly string[]): void {
+  const open = ctx.state.relief.today;
+  const fresh = [...new Set(persons)].filter((id) => open && !open.sold.includes(id)).sort(compareId);
+  if (!open || fresh.length === 0) return;
+  ctx.emit({
+    type: 'relief.bread_sold@1',
+    visibility: 'admin',
+    data: { day: open.day, persons: fresh } satisfies BreadSold,
+  });
+}
+
+/** People in need in the last days, each day counted anew. */
+export function reliefCount(ctx: ReadCtx): number {
+  const days = ctx.rules.economy.relief.reserve_window_days;
+  if (days > RECENT_DAYS) throw new Error(`the last ${days} days are not kept`);
+  return ctx.state.relief.recent.slice(-days).reduce((sum, n) => sum + n, 0);
 }
 
 /** What a person gave away today, in the value that the assessment adds back (`addbackOf`). */

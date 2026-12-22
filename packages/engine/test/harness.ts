@@ -18,6 +18,7 @@ import {
   type RuntimeOptions,
   type ShardState,
 } from '../src/index.ts';
+import type { Flow } from '../src/kernel/module.ts';
 
 const read = (name: string): any =>
   JSON.parse(readFileSync(new URL(`../../../rules/first-town/${name}`, import.meta.url), 'utf8'));
@@ -33,6 +34,12 @@ export const options = (more: Partial<RuntimeOptions> = {}): RuntimeOptions => (
 
 export const DAY = 1440;
 export const at = (day: number, hour: number, minute = 0): number => day * DAY + hour * 60 + minute;
+
+/** 救済の日を試験が自分で開け閉めする時の流れ。`kinds` の出来事は何もしない。 */
+export const reliefByHand = (flows: readonly Flow[], ...kinds: string[]): Flow[] =>
+  flows.map((f) =>
+    f.name === 'needs' ? { ...f, occurrences: { ...f.occurrences, ...Object.fromEntries(kinds.map((k) => [k, () => {}])) } } : f,
+  );
 
 export type PersonInput = Partial<GenesisBody['people'][number]>;
 export const genesisBody = (people: PersonInput[]): GenesisBody => ({

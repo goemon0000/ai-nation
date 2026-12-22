@@ -12,7 +12,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 4. `src/index.ts` で登録し、`OWNERLESS` と `PENDING` から自分の分を消す。消し忘れも消し過ぎも、起動の時に例外になる。足すのは `engineParts()` の `modules`・`flows` の行。登録表を自分で組む試験も `engineParts()` から作り、変える所だけ差し替える（区分が増えても書き直さなくてよい）。
 5. 試験は `test/<名前>.test.ts`。`npm run check` と `npm run check:mutants` の両方を通す。壊し方を自分の規則の分だけ `scripts/check-mutants.mjs` に足す。
 
-`index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。E2 の割り振りは [engine-e2-plan.md](engine-e2-plan.md)、E3 は下書きが [engine-e3-plan.md](engine-e3-plan.md)。
+`index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。E3 の割り振りは [engine-e3-plan.md](engine-e3-plan.md)。
 
 ## 2. 状態と索引
 
@@ -67,7 +67,8 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - `person.set_meal_time` は今日の分を変えない。食事の時刻は本人にだけ見せる。
 - `day.close` は「前の日に食べたか」で空腹を進め、変わった人だけを 1 つのイベントに載せる（admin）。時刻 0 では何もしない。
 - 勤務の終わりは `settleShift` を直接呼ばず `finishShift`（`flows/shared/work.ts`）を通す。早退も同じ（直接呼ぶと生産の記録が残り、不変条件に違反する）。`finishRun` の `work_acc` は 1 個に満たない残りの仕事。
-- 救済（E2）で足す物: 取り置きから食べる、食べる物が無い時の再判定。
+- 食べる順は、取り置き → 予約の無いパン → 売り注文中のパン。どれも無ければ、自動の食事の時だけ町に再判定を頼む（`flows/shared/relief.ts`）。
+- 緊急の売りで買ったパンは本人の食事専用。食事の時刻を過ぎてから買えた人は手で食べる（自動では食べない）。食べなければ `day.close` で普通のパンに戻る。
 
 ## 9. 補助関数の名前
 
@@ -78,11 +79,11 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `people` | `createPerson`・`createBinding`・`setMealTime`・`ate`・`missedMeal`・`changeHunger`（済） | genesis・needs |
 | `social` | `updateSocial`（関係と約束を、変わった人の分まとめて） | persons |
 | `land` | `rollWeather`・`announceForecast`・`leaseParcel`・`sow`・`tend`・`harvest` | farming・labor |
-| `market` | `placeOrder`・`requestChange`・`applyChanges`・`clearBatch`・`closeOrders`・`shrinkOrders`・`closeDay`・`refillPeddler`・`setRelease` | market・plans・spoilage・needs |
+| `market` | `placeOrder`・`requestChange`・`applyChanges`・`clearBatch`・`closeOrders`・`shrinkOrders`・`closeDay`・`refillPeddler`・`setRelease`・`breadOnSale`・`eatOnSale`・`serveOrder` | market・plans・spoilage・needs |
 | `labor` | `openJob`・`closeJob`・`setApplications`・`hire`・`planShift`・`cutShift`・`dropShift`・`startShift`・`endShift`・`payWage`・`giveNotice`・`endContract`・`setCapacity` | labor・plans |
 | `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:spoil` へ。状態は変えない）・`retireLots`（誰も持たないロットを畳む。状態は変えない） | labor・spoilage |
 | `plans` | `setPlan`・`openDay`・`endPlan`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`dropTasks` | plans・market・labor |
-| `relief` | `openReliefDay`・`grantRation`・`recordShortfall`・`useRation`・`returnRations`・`closeReliefDay`・`recordTransfer`・`dropTransfers` | needs・market・orgs |
+| `relief` | `openReliefDay`・`grantRation`・`recordShortfall`・`useRation`・`returnRations`・`closeReliefDay`・`recordTransfer`・`dropTransfers`・`recordUnfilled`・`recordBreadSold`・`reliefCount` | needs・market・orgs |
 | `orgs` | `foundOrg`・`endowOrg`（初期の資金・財・持分。創設だけ。公開しないので `foundOrg` と別のイベント。同じ取引で続けて呼ぶ）（ここまで済）・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
 | `gov` | `foundTown`（済）・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen` | gov・genesis |
 | `mail` | `sendMail`・`acceptMail`・`rejectMail`・`settleMail`・`returnMail` | mail |
@@ -103,14 +104,14 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `labor` | 応募は 1 人 3 件まで。`wages7` と `paid7` は 7 日分まで、`paid7` の枠は 1 以上。勤務の契約が在る |
 | `production` | 進行中の生産の勤務が在り、設備の今日の量が 1 日の上限以下 |
 | `plans` | 閉じたタスクに予定が残らない。手順の名前が `isStepName` に合う |
-| `relief` | `imported` = 緊急輸入で受けた人の数。`transfers` は 90 日分まで |
+| `relief` | `imported` = 緊急輸入で受けた人の数。`transfers` は 90 日分まで。`eligible`・`unfilled`・`sold` は ID 順で重複なし、`unfilled` は他の 2 つと重ならない。`recent` は 7 日まで、最後は前日の人数 |
 | `orgs` | 持分のある人が 1 人以上。持分と分配の名簿の口数は 1 以上の整数で、持ち主は在る人物か町。E3 で足す: 総会の票は名簿の人だけ、除かれた人は入れない |
 | `gov` | 町と法は両方在るか両方無い。新規参加の基金の予約が町の口座に在る。E3 で足す: 評議員は重ならない。票は評議員だけ。予算のある施策の予約が在る |
 
 ## 11. 走査の検査
 
 - `npm run check:layers`: import の向きが engine.md §2.1 の層に従う。`src/flows` に `.emit(` が無い。`src/state/X.ts` が出す型は自分の `appliers` にある。
-- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（`-j 12` で 390 件・約 5 分。名前の一部で絞れる。`check` には入っていない）。名前の頭（`market:` など）に対応する試験を `LIKELY` に書くと、それを先に 1 本だけ流す。核か harness を変えた時と、区分を足した時に流す。
+- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（`-j 16` で 532 件・約 11 分。名前の一部で絞れる。`check` には入っていない）。名前の頭（`market:` など）に対応する試験を `LIKELY` に書くと、それを先に 1 本だけ流す。核か harness を変えた時と、区分を足した時に流す。
 
 ## 12. 古いロットの片付け（日替わり・E2）
 

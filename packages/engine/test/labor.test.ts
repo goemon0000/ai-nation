@@ -8,7 +8,7 @@ import { accept, defineCommand, type Ctx, type Flow, type StateModule } from '..
 import { buildRegistry } from '../src/kernel/registry.ts';
 import { paidWork } from '../src/state/labor.ts';
 import { changeHunger, people } from '../src/state/people.ts';
-import { acc, advanceShapes, at, crashEverywhere, economyHash, options, per, replayOnly, rules, run, Script, type Run } from './harness.ts';
+import { acc, advanceShapes, at, crashEverywhere, economyHash, options, per, reliefByHand, replayOnly, rules, run, Script, type Run } from './harness.ts';
 
 /** 町と事業体は、ほかの担当の部品ができるまで試験用の物で置く。救済はその日の一覧だけを置く。 */
 const holder = (slice: 'gov' | 'orgs' | 'relief', type: string, apply: (own: any, d: any) => void): StateModule =>
@@ -102,7 +102,7 @@ const world = options({
       ...parts.modules.filter((m) => m !== people && !['gov', 'orgs', 'relief'].includes(m.slice)),
       gov, orgs, relief,
     ],
-    flows: [...parts.flows, tester],
+    flows: [...reliefByHand(parts.flows, 'relief.assess'), tester],
     ownerless: parts.ownerless.filter((s) => !['gov', 'orgs', 'relief'].includes(s)),
   }),
 });

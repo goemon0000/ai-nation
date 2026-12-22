@@ -1,7 +1,15 @@
 // Orders for goods, the auctions of every hour, and the peddler (time.md §4, economy §6 and §7).
-import { batchId, MINUTES_PER_DAY, tiebreakKey, toGameTime } from '@ai-nation/core';
+import { batchId, calendarOf, MINUTES_PER_DAY, tiebreakKey, toGameTime } from '@ai-nation/core';
 import { amtToQty, NAT } from '@ai-nation/ledger';
-import { runAuction, runWheatBuyback, runWheatRelease, type AuctionOrder, type LotKey } from '@ai-nation/rules';
+import {
+  runAuction,
+  runBreadEmergency,
+  runWheatBuyback,
+  runWheatRelease,
+  wheatToKeep,
+  type AuctionOrder,
+  type LotKey,
+} from '@ai-nation/rules';
 import { Type } from '@sinclair/typebox';
 import { accept, defineCommand, refuse, type Checked, type CommandOutcome, type Ctx, type Flow, type ReadCtx } from '../kernel/module.ts';
 import type { Order, OrderMarket } from '../kernel/slices/market.ts';
@@ -14,8 +22,12 @@ import {
   nextAuction,
   refillPeddler,
   refPrice,
+  serveOrder,
   type AuctionName,
 } from '../state/market.ts';
+import { grantRation, recordBreadSold, recordUnfilled } from '../state/relief.ts';
+import { importLeft, townFunds } from './shared/relief.ts';
+import { stores } from './shared/stores.ts';
 
 // ---- auctions ----
 
@@ -49,6 +61,12 @@ function auction(ctx: Ctx, market: OrderMarket): void {
     lotKey(ctx, market),
   );
   clearBatch(ctx, { ...result, market, orders });
+  if (market !== 'bread') return;
+  const sold = new Set(result.fills.map((f) => f.order_id));
+  recordBreadSold(
+    ctx,
+    orders.filter((o) => o.side === 'sell' && sold.has(o.id) && ctx.state.people.persons[o.owner]).map((o) => o.owner),
+  );
 }
 
 /** The town sells wheat out of its stocks, to bakeries only, at the reference price (economy §4.1). */
@@ -103,6 +121,66 @@ export function buyBackWheat(ctx: Ctx, terms: BuybackTerms): void {
     orders,
     town_acc,
   });
+}
+
+/** Wheat in private hands beyond what the town needs until the next harvest goes into its stocks. */
+function refillReserve(ctx: Ctx): void {
+  const { gov, land, ledger, market } = ctx.state;
+  const { town } = gov;
+  if (!town) return;
+  const { economy } = ctx.rules;
+  const { season } = calendarOf(toGameTime(ctx.now).day);
+  const parcels = Object.values(land.parcels).filter((p) => p.holder !== null).length;
+  const keep = wheatToKeep(season, ctx.derived.people.ids.length, parcels, economy);
+  if (keep === null) return; // nothing is harvested in winter
+  const { stock, capacity } = stores(ctx, town.id);
+  let theirs = 0n;
+  for (const [acc, a] of Object.entries(ledger.accounts)) {
+    if (a.kind === 'entity' && a.owner !== town.id && a.owner !== market.merchant?.id) theirs += ctx.ledger.balance(acc, 'wheat');
+  }
+  buyBackWheat(ctx, {
+    town_acc: town.acc,
+    capacity_room: Math.max(0, capacity - stock),
+    funds: townFunds(ctx, town).other,
+    private_wheat: amtToQty(theirs),
+    keep,
+  });
+}
+
+/** The peddler fetches bread for people who wanted to buy some and have none (economy §4.1). */
+function sellInEmergency(ctx: Ctx): void {
+  const { merchant } = ctx.state.market;
+  const { today, rations } = ctx.state.relief;
+  if (!merchant || !today) return;
+  const orders = takingPart(ctx, 'bread');
+  const people = ctx.derived.people.ids.filter((id) => orders.some((o) => o.owner === id && o.side === 'buy'));
+  const result = runBreadEmergency(
+    orders.map((o) => forAuction(o)),
+    people.map((person_id) => {
+      const p = ctx.state.people.persons[person_id];
+      if (!p) throw new Error(`no person ${person_id}`);
+      return {
+        person_id,
+        bread: amtToQty(ctx.ledger.goodBalance(p.acc, 'bread')) + (today.kept[person_id] ? 1 : 0),
+        ate_today: p.last_ate_day === today.day,
+        received_today: rations.got[person_id] ? 1 : 0,
+      };
+    }),
+    {
+      local_sell_left: orders.filter((o) => o.side === 'sell' && o.owner !== merchant.id).reduce((sum, o) => sum + o.left, 0),
+      import_left: importLeft(ctx),
+    },
+    ctx.rules.economy,
+    (id) => tiebreakKey(ctx.state.world.seed, batchId('bread_emergency', ctx.now), 'emergency_sale', id, 0),
+  );
+  for (const { person_id, order_id } of result.sales) {
+    const order = ctx.state.market.orders[order_id] as Order;
+    if (!grantRation(ctx, person_id, 'emergency_import', { seller: merchant.acc, payer: 'person', hold: order.hold })) {
+      throw new Error(`the bread sold to ${person_id} is not there`);
+    }
+    serveOrder(ctx, order, result.price);
+    recordUnfilled(ctx, person_id); // imports must not hide that the bakeries need more wheat
+  }
 }
 
 // ---- commands ----
@@ -193,9 +271,9 @@ export const marketFlow: Flow = {
         case 'wheat_release':
           return releaseWheat(ctx);
         case 'wheat_buyback':
-          return; // Second wave: calls `buyBackWheat` when the granaries and the money for relief are there.
+          return refillReserve(ctx);
         case 'bread_emergency':
-          return; // Second wave: the peddler sells bread to those who have none.
+          return sellInEmergency(ctx);
         default:
           throw new Error(`no auction ${occ.arg}`);
       }

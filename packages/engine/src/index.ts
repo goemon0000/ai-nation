@@ -31,7 +31,6 @@ export const PENDING: readonly string[] = [
   'org.deadline',
   'travel.end',
   'season.distribute',
-  'relief.assess',
   'plan.open',
   'season.close_works',
   'season.default_works',
