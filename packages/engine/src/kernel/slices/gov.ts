@@ -107,6 +107,8 @@ export interface GovSlice {
   programmes: Record<string, Programme>;
   /** Open bills only. */
   bills: Record<string, Bill>;
+  /** What was voted down (`law:sales_tax_bp`, `programme:public_works`, `stop:law_…`) -> first day it may be proposed again. */
+  barred: Record<string, number>;
 }
 export const emptyGov = (): GovSlice => ({
   town: null,
@@ -116,4 +118,5 @@ export const emptyGov = (): GovSlice => ({
   coming: {},
   programmes: {},
   bills: {},
+  barred: {},
 });

@@ -18,6 +18,7 @@ import { acc, at, crashEverywhere, DAY, options, per, replayOnly, run, rules, Sc
 
 const town: StateModule<'gov'> = {
   slice: 'gov',
+  refs: { 'gov.deadline': () => false },
   appliers: {
     'test.town@1': (own, e) => {
       own.town = { id: e.data.id as string, name: 'T', acc: e.data.acc as string, newcomer_hold: null };

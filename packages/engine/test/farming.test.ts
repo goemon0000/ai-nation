@@ -20,6 +20,7 @@ const TOWN_ID = 'gov_10001';
 /** 町。持ち主の部品がまだ無いので、状態に置くだけの物を使う。 */
 const gov: StateModule<'gov'> = {
   slice: 'gov',
+  refs: { 'gov.deadline': () => false },
   appliers: { 'test.town@1': (own, e) => void (own.town = { id: TOWN_ID, name: 'Testville', acc: e.data['acc'] as string, newcomer_hold: null }) },
   derive: () => null,
   invariants: () => [],

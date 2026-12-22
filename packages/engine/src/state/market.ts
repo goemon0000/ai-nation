@@ -1,5 +1,5 @@
 // Orders, prices and the peddler: every event that changes them (slice in kernel/slices/market.ts).
-import { compareId, compareStr, MINUTES_PER_DAY, mulQty, toGameTime, type EntityId, type EventEnvelope } from '@ai-nation/core';
+import { applyBp, compareId, compareStr, MINUTES_PER_DAY, mulQty, toGameTime, type EntityId, type EventEnvelope } from '@ai-nation/core';
 import { amtToQty, compareAsset, EXT, goodOf, NAT, qtyToAmt, startTrial, type LedgerOp, type LedgerTrial, type LedgerView } from '@ai-nation/ledger';
 import { referencePrice, type GoodId, type Side } from '@ai-nation/rules';
 import type { CommonData } from '../kernel/apply.ts';
@@ -54,6 +54,8 @@ interface Settled {
   minute: number;
   price: string;
   fills: { order_id: string; owner: string; side: Side; qty: number }[];
+  /** Seller -> sales tax. Missing = there was none. */
+  tax?: Record<string, string>;
 }
 interface Filled {
   owner: string;
@@ -62,6 +64,8 @@ interface Filled {
   side: Side;
   price: string;
   fills: { order_id: string; qty: number; left: number }[];
+  /** Sales tax paid out of it. Missing = none. */
+  tax?: string;
 }
 interface Cleared {
   market: AuctionName;
@@ -737,6 +741,18 @@ function settlement(ctx: Ctx, price: bigint, volume: number, buys: readonly Part
   return ops;
 }
 
+/** Sales tax on what each seller takes in here, rounded down. The peddler comes from outside, and the town would pay itself. */
+function salesTax(ctx: Ctx, price: bigint, sells: readonly Party[]): { owner: string; acc: string; tax: bigint }[] {
+  const { town, values } = ctx.state.gov;
+  const bp = values?.sales_tax_bp ?? 0;
+  if (bp === 0) return [];
+  const taxed = sells.flatMap(({ acc, order, qty }) => (order ? [{ owner: order.owner, acc, qty }] : []));
+  return byOwner(taxed.filter((x) => x.owner !== ctx.state.market.merchant?.id && x.owner !== town?.id)).flatMap(([owner, list]) => {
+    const { part } = applyBp(mulQty(price, list.reduce((sum, x) => sum + x.qty, 0)), bp);
+    return part > 0n ? [{ owner, acc: (list[0] as (typeof list)[number]).acc, tax: part }] : [];
+  });
+}
+
 /** Settles one auction, tells the owners, and publishes the price. */
 export function clearBatch(ctx: Ctx, r: AuctionOutcome): void {
   const minute = ctx.now;
@@ -761,6 +777,13 @@ export function clearBatch(ctx: Ctx, r: AuctionOutcome): void {
     const buys = side('buy');
     const sells = side('sell');
     if (r.town_acc !== undefined) (m === 'wheat_buyback' ? buys : sells).push({ acc: r.town_acc, order: null, qty: volume });
+    const taxes = salesTax(ctx, price, sells);
+    const ledger = settlement(ctx, price, volume, buys, sells);
+    if (taxes.length > 0) {
+      const all = taxes.reduce((sum, t) => sum + t.tax, 0n);
+      const town = ctx.state.gov.town?.acc as string;
+      ledger.push({ op: 'post', asset: NAT, legs: [...taxes.map(({ acc, tax }): [string, string] => [acc, `-${tax}`]), [town, `${all}`]] });
+    }
     ctx.emit({
       type: 'market.settled@1',
       visibility: 'admin',
@@ -770,10 +793,12 @@ export function clearBatch(ctx: Ctx, r: AuctionOutcome): void {
         minute,
         price: `${price}`,
         fills: fills.map(({ order_id, owner, side: s, qty }) => ({ order_id, owner, side: s, qty })),
+        ...(taxes.length > 0 && { tax: Object.fromEntries(taxes.map((t) => [t.owner, `${t.tax}`])) }),
       } satisfies Settled,
-      ledger: settlement(ctx, price, volume, buys, sells),
+      ledger,
     });
     for (const [owner, list] of byOwner(fills)) {
+      const paid = taxes.find((t) => t.owner === owner);
       ctx.emit({
         type: 'market.filled@1',
         visibility: scopeOf(owner),
@@ -784,6 +809,7 @@ export function clearBatch(ctx: Ctx, r: AuctionOutcome): void {
           side: (list[0] as (typeof list)[number]).side,
           price: `${price}`,
           fills: list.map(({ order_id, qty, left }) => ({ order_id, qty, left })),
+          ...(paid && { tax: `${paid.tax}` }),
         } satisfies Filled,
       });
     }

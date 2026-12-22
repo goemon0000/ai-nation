@@ -12,7 +12,7 @@ import { acc, advanceShapes, at, crashEverywhere, economyHash, options, per, rel
 
 /** 町と事業体は、ほかの担当の部品ができるまで試験用の物で置く。救済はその日の一覧だけを置く。 */
 const holder = (slice: 'gov' | 'orgs' | 'relief', type: string, apply: (own: any, d: any) => void): StateModule =>
-  ({ slice, appliers: { [type]: (own: any, e: EventEnvelope) => apply(own, structuredClone(e.data)) }, derive: () => null, invariants: () => [] }) as any;
+  ({ slice, appliers: { [type]: (own: any, e: EventEnvelope) => apply(own, structuredClone(e.data)) }, derive: () => null, ...(slice === 'gov' && { refs: { 'gov.deadline': () => false } }), invariants: () => [] }) as any;
 const TOWN = 'gov_10001';
 const ORG = 'org_10001';
 const PROGRAMME = 'law_10001';

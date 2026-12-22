@@ -11,12 +11,17 @@ import type { OpenTx } from './tx.ts';
 type CommandInput = Extract<EngineInput, { kind: 'command' }>;
 type Verdict = { used: HandledData['used']; error?: CommandError; outcome?: CommandOutcome };
 
-/** Is the person in the scope of an event? A business: its owners and its manager. (Not yet: the town.) */
+/** Is the person in the scope of an event? A business: its owners and its manager. The town: who holds an office. */
 export function visibleTo(state: Readonly<ShardState>, person: string, visibility: string): boolean {
   if (visibility === 'public' || visibility === `self:${person}`) return true;
   if (visibility.startsWith('org:')) {
     const org = state.orgs.orgs[visibility.slice('org:'.length)];
     return org !== undefined && (org.manager === person || org.shares[person] !== undefined);
+  }
+  if (visibility.startsWith('gov:')) {
+    const { town, offices } = state.gov;
+    if (town?.id !== visibility.slice('gov:'.length)) return false;
+    return offices.mayor?.person === person || offices.acting_mayor === person || offices.council.some((t) => t.person === person);
   }
   return visibility.startsWith('parties:') && visibility.slice('parties:'.length).split(',').includes(person);
 }

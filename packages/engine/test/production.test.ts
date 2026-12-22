@@ -17,6 +17,7 @@ const amt = (qty: number): string => `${qtyToAmt(qty)}`;
 const TOWN = 'gov_10001';
 const gov = {
   slice: 'gov',
+  refs: { 'gov.deadline': () => false },
   appliers: { 'test.gov@1': (own: any, e: EventEnvelope) => (own.town = structuredClone(e.data).town) },
   derive: () => null,
   invariants: () => [],

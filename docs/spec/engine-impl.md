@@ -85,7 +85,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `plans` | `setPlan`・`openDay`・`endPlan`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`dropTasks` | plans・market・labor |
 | `relief` | `openReliefDay`・`grantRation`・`recordShortfall`・`useRation`・`returnRations`・`repayAdvance`（立替を分配の支払い元から町へ返す）・`closeReliefDay`・`recordTransfer`・`dropTransfers`・`recordUnfilled`・`recordBreadSold`・`reliefCount` | needs・market・orgs |
 | `orgs` | `foundOrg`・`endowOrg`（初期の資金・財・持分。創設だけ。公開しないので `foundOrg` と別のイベント。同じ取引で続けて呼ぶ）（ここまで済）・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
-| `gov` | `foundTown`（済）・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen` | gov・genesis |
+| `gov` | `foundTown`（済）・`setOffice`・`openBill`・`openVote`・`castVote`・`closeBill`・`enactLaw`・`applyLaw`・`startProgramme`・`endProgramme`・`officeSeen`・`askSpeaker`（同数の時に議長の期限を置く）・`collectRent`（1 人分の地代。足りなければ有るだけ） | gov・genesis |
 | `mail` | `sendMail`・`acceptMail`・`rejectMail`・`settleMail`・`returnMail` | mail |
 
 - `recordActual(ctx, origin, qty, amt)`: `origin` が null なら何もしない。約定と産出を確定する流れが、同じ取引で呼ぶ。
@@ -94,8 +94,10 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - **だれの名で動くか**は `flows/shared/authority.ts` の `actFor` に任せる。本人か、活動中の事業体の経営者だけ。町は断る。経営者の手で確定した命令は、最後に `managerSeen(ctx, owner)` を呼ぶ（人物と町には何もしない）。代行と計画の自動の処理からは呼ばない。
 - **賃金の承認**も同じ所。求人を出す側は `mayOffer`、応募と照合は `mayWork`。`openJob` は見ないので、計画や代行が求人を出す時は自分で `mayOffer` を呼ぶ。中央値は `medianOf(ctx)` を 1 つ作って使い回す。
 - 公開範囲を持ち主から決める時は `scopeOf(owner)`（`kernel/slices/common.ts`）。持分の評価は `worthOf`・`holdingsOf`（`flows/shared/holdings.ts`）。
-- 命令の返事に載せるイベントは `visibleTo`（`kernel/commands.ts`）が選ぶ。`org:` は出資者と経営者。`gov:` はまだ誰にも載せない（G が命令を作る時に、役職の人へ広げる案を報告に書く）。
+- 命令の返事に載せるイベントは `visibleTo`（`kernel/commands.ts`）が選ぶ。`org:` は出資者と経営者。`gov:` は在職中の町長・職務代理・町議。封印した票は `gov:` にも出さず、本人だけの `self:`。
 - **経営者と事業体が同じ板寄せで約定した**ことは、`market.*` の約定の流れが `tellOfManagerTrades`（`state/orgs.ts`）で出資者に知らせる（`org.manager_traded`。数は出さない）。
+- 町が使える額は `townFunds(ctx, town, freed?)`（`flows/shared/relief.ts`）。`freed` は同じ取引でこれから放す予約の額。議会が決めた放出は `votedRelease` が合計し、`decideRelease` が使う。
+- 売上税は `clearBatch` が約定と同じイベントで動かす。`market.settled` の `tax` は売り手ごと、`market.filled` の `tax` は本人の分。無い時は書かない。
 - 総会の議題も町の議案も ID は `bill_…`。
 - 1 件の求人は 100 人まで、30 日（1 季節）まで、始まりは 14 日先まで（`flows/labor.ts`）。経済の規則ではなく、1 つの命令で予定を増やしすぎないための上限。
 
@@ -112,7 +114,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `plans` | 閉じたタスクに予定が残らない。手順の名前が `isStepName` に合う |
 | `relief` | `imported` = 緊急輸入で受けた人の数。`transfers` は 90 日分まで。`eligible`・`unfilled`・`sold` は ID 順で重複なし、`unfilled` は他の 2 つと重ならない。`recent` は 7 日まで、最後は前日の人数 |
 | `orgs` | 持分のある人が 1 人以上。持分と分配の名簿の口数は 1 以上の整数で、持ち主は在る人物か町。E3 で足す: 総会の票は名簿の人だけ、除かれた人は入れない |
-| `gov` | 町と法は両方在るか両方無い。新規参加の基金の予約が町の口座に在る。E3 で足す: 評議員は重ならない。票は評議員だけ。予算のある施策の予約が在る |
+| `gov` | 町と法は両方在るか両方無い。新規参加の基金の予約が町の口座に在る。町長は町議を兼ねない。議長は町議。議席は重ならない。票は除斥されていない町議だけで、審議中は無い。予算のある施策の予約が町の口座に、正しい用途で在る |
 
 ## 11. 走査の検査
 

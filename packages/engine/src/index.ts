@@ -1,6 +1,7 @@
 // The engine of one shard (docs/spec/engine.md). Pure: no clock, no files, no network.
 import { farming } from './flows/farming.ts';
 import { genesis, GenesisBody } from './flows/genesis.ts';
+import { govFlow } from './flows/gov.ts';
 import { labor as laborFlow } from './flows/labor.ts';
 import { takeMail } from './flows/mail.ts';
 import { marketFlow } from './flows/market.ts';
@@ -26,15 +27,11 @@ import { social } from './state/social.ts';
 
 /** Kinds of the occurrence table that nobody handles yet. They happen, without events. */
 export const PENDING: readonly string[] = [
-  'gov.law_effective',
   'task.deadline',
-  'gov.deadline',
   'org.deadline',
   'travel.end',
   'season.distribute',
   'plan.open',
-  'season.close_works',
-  'season.default_works',
   'guard.check',
   'travel.start',
 ];
@@ -52,7 +49,7 @@ export interface Extras {
 /** All parts of the engine. Tests put their own next to these. */
 export const engineParts = ({ facts, isPlace }: Extras = {}): EngineParts => ({
   modules: [people, social, land, market, labor, production, relief, orgs, gov, mail, plansState],
-  flows: [needs, persons(facts), marketFlow, laborFlow, productionFlow, farming, spoilage, plans, ...(isPlace ? [travel(isPlace)] : [])],
+  flows: [needs, persons(facts), marketFlow, laborFlow, productionFlow, farming, spoilage, plans, govFlow, ...(isPlace ? [travel(isPlace)] : [])],
   mail: (ctx, input) => takeMail(ctx, input, {}),
   genesis,
   genesisBody: GenesisBody,

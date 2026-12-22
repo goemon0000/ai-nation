@@ -155,6 +155,17 @@ describe('事業体の中の出来事', () => {
     expect(seenBy('org:org_990001')).toEqual([false, false, false]);
   });
 
+  it('町の範囲は町長・職務代理・町議だけに見える', () => {
+    const { rt } = go(new Town());
+    const state = decodeState(encodeState(rt.state)) as any;
+    const seenBy = (scope: string) => [1, 2, 3, 4].map((n) => visibleTo(state, per(n), scope));
+    expect(seenBy(`gov:${TOWN}`)).toEqual([false, false, false, false]);
+    const term = (n: number) => ({ person: per(n), from_day: 0, until_day: 9, seen_ms: 0, missed: 0 });
+    Object.assign(state.gov.offices, { mayor: term(1), acting_mayor: per(2), council: [term(3)] });
+    expect(seenBy(`gov:${TOWN}`)).toEqual([true, true, true, false]);
+    expect(seenBy('gov:gov_990001')).toEqual([false, false, false, false]);
+  });
+
   it('命令の返事に、事業体の注文の記録が入る', () => {
     const r = go(new Town().sell(1, FARM));
     const types = r.results[1]?.events?.map((seq) => r.events.find((e) => e.seq === seq)?.type);

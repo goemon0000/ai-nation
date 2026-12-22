@@ -9,12 +9,12 @@ import { refPrice, setRelease } from '../../state/market.ts';
 import { grantRation, reliefCount } from '../../state/relief.ts';
 import { holdingsOf, type Worths } from './holdings.ts';
 
-/** Money of the town that is not on hold: what only relief may use, and the rest. */
-export function townFunds(ctx: ReadCtx, town: Readonly<Town>): TownFunds {
+/** Money of the town that is not on hold: what only relief may use, and the rest. `freed` = on hold, but about to be let go. */
+export function townFunds(ctx: ReadCtx, town: Readonly<Town>, freed = 0n): TownFunds {
   const cash = ctx.ledger.balance(town.acc, NAT);
   const { economy } = ctx.rules;
   const reserve = reliefReserve(reliefCount(ctx), ctx.derived.people.ids.length, economy);
-  return splitTownFunds(cash, cash - ctx.ledger.available(town.acc, NAT), reserve);
+  return splitTownFunds(cash, cash - ctx.ledger.available(town.acc, NAT) - freed, reserve);
 }
 
 /** Emergency imports that are left today, for relief and for the emergency sale together. */
@@ -80,6 +80,17 @@ export function allocate(ctx: Ctx, plan: ReliefPlan): void {
   }
 }
 
+/** Wheat that the council has voted to sell today. It goes at the reference price, so a lowest price stops it below that. */
+function votedRelease(ctx: ReadCtx): number {
+  const { day } = toGameTime(ctx.now);
+  let kg = 0;
+  for (const { body, from_day, until_day } of Object.values(ctx.state.gov.programmes)) {
+    if (body.kind !== 'reserve_release' || day < from_day || day > until_day) continue;
+    if (body.min_price === null || refPrice(ctx, 'wheat') >= body.min_price) kg += body.kg_per_day;
+  }
+  return kg;
+}
+
 /** How much wheat the town sells to the bakeries today, after yesterday's need and by its law. */
 export function decideRelease(ctx: Ctx, town: Readonly<Town>): void {
   const { gov, orgs, relief } = ctx.state;
@@ -91,7 +102,7 @@ export function decideRelease(ctx: Ctx, town: Readonly<Town>): void {
       unfilled_yesterday: relief.yesterday?.unfilled.length ?? 0,
       bread_ref: refPrice(ctx, 'bread'),
       bakery_target: bakeryWheatTarget(ctx.derived.people.ids.length, ctx.rules),
-      council_kg: 0, // no votes yet (E3)
+      council_kg: votedRelease(ctx),
       bakery_bread: theirs('bread'),
       bakery_wheat: theirs('wheat'),
       town_wheat: amtToQty(ctx.ledger.available(town.acc, 'wheat')),
