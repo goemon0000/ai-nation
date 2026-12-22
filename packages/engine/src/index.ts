@@ -1,12 +1,14 @@
 // The engine of one shard (docs/spec/engine.md). Pure: no clock, no files, no network.
 import { genesis, GenesisBody } from './flows/genesis.ts';
 import { takeMail } from './flows/mail.ts';
+import { marketFlow } from './flows/market.ts';
 import { needs } from './flows/needs.ts';
 import { persons, travel, type DayFacts } from './flows/persons.ts';
 import type { ReadCtx } from './kernel/module.ts';
 import { buildRegistry, type EngineParts, type Registry } from './kernel/registry.ts';
 import type { ModuleSlice } from './kernel/state.ts';
 import { mail } from './state/mail.ts';
+import { market } from './state/market.ts';
 import { people } from './state/people.ts';
 import { social } from './state/social.ts';
 
@@ -22,17 +24,13 @@ export const PENDING: readonly string[] = [
   'construct.end',
   'crop.harvest',
   'day.spoil',
-  'day.stats',
   'season.roll',
   'labor.capacity',
   'season.distribute',
   'relief.assess',
   'plan.open',
-  'peddler.refill',
   'season.close_works',
   'season.default_works',
-  'market.apply_changes',
-  'market.batch',
   'labor.batch',
   'guard.check',
   'shift.start',
@@ -45,7 +43,6 @@ export const OWNERLESS: readonly ModuleSlice[] = [
   'orgs',
   'gov',
   'land',
-  'market',
   'labor',
   'production',
   'plans',
@@ -61,8 +58,8 @@ export interface Extras {
 
 /** All parts of the engine. Tests put their own next to these. */
 export const engineParts = ({ facts, isPlace }: Extras = {}): EngineParts => ({
-  modules: [people, social, mail],
-  flows: [needs, persons(facts), ...(isPlace ? [travel(isPlace)] : [])],
+  modules: [people, social, market, mail],
+  flows: [needs, persons(facts), marketFlow, ...(isPlace ? [travel(isPlace)] : [])],
   mail: (ctx, input) => takeMail(ctx, input, {}),
   genesis,
   genesisBody: GenesisBody,

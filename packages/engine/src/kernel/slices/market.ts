@@ -9,19 +9,25 @@ export interface Order {
   id: string;
   owner: string;
   acc: string;
-  market: MarketId;
+  market: OrderMarket;
   side: Side;
   limit: bigint;
   left: number;
   /** Gone at that minute, before the auction of the same minute. */
   expires_at: number;
   hold: string;
+  /** Goods for sale out of several lots: the holds after the first, oldest lot first. */
+  more_holds: string[];
   accepted_at: number;
   /** Input that placed it: the order among equals. */
   accept_no: number;
   by: By;
   origin: Origin | null;
 }
+
+/** The markets that take orders. The other three are auctions over orders of these. */
+export const ORDER_MARKETS = ['wheat', 'bread', 'material'] as const satisfies readonly GoodId[];
+export type OrderMarket = (typeof ORDER_MARKETS)[number];
 
 /** Accepted, and in force at the next `market.apply_changes`. One per order, the last one counts. */
 export interface OrderChange {
@@ -58,6 +64,8 @@ export interface MarketSlice {
   goods: Partial<Record<GoodId, GoodMarket>>;
   /** Good -> what the peddler has sold and bought today; there is a limit per day. */
   peddler: Partial<Record<GoodId, { sold: number; bought: number }>>;
+  /** The peddler: the only one who may stand on both sides. Null before the genesis. */
+  merchant: { id: string; acc: string } | null;
   /** Wheat of the town for sale on that day. */
   release: { day: number; left_kg: number } | null;
   /** Minute of the last bread auction that left somebody without bread. */
@@ -69,6 +77,7 @@ export const emptyMarket = (): MarketSlice => ({
   hands: {},
   goods: {},
   peddler: {},
+  merchant: null,
   release: null,
   bread_short_at: null,
 });

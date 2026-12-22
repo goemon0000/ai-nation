@@ -1,0 +1,255 @@
+// Orders for goods, the auctions of every hour, and the peddler (time.md §4, economy §6 and §7).
+import { batchId, MINUTES_PER_DAY, tiebreakKey, toGameTime } from '@ai-nation/core';
+import { amtToQty, NAT } from '@ai-nation/ledger';
+import { runAuction, runWheatBuyback, runWheatRelease, type AuctionOrder, type LotKey } from '@ai-nation/rules';
+import { Type } from '@sinclair/typebox';
+import { accept, defineCommand, refuse, type Checked, type CommandOutcome, type Ctx, type Flow, type ReadCtx } from '../kernel/module.ts';
+import type { Order, OrderMarket } from '../kernel/slices/market.ts';
+import {
+  applyChanges,
+  clearBatch,
+  closeDay,
+  lastPrice,
+  MarketDraft,
+  nextAuction,
+  refillPeddler,
+  refPrice,
+  type AuctionName,
+} from '../state/market.ts';
+
+// ---- auctions ----
+
+/** The orders of a market that take part now: accepted before this minute, and still good. */
+const takingPart = (ctx: ReadCtx, market: OrderMarket): Order[] =>
+  (ctx.derived.market.book[market] ?? [])
+    .map((id) => ctx.state.market.orders[id] as Order)
+    .filter((o) => o.accepted_at < ctx.now && o.expires_at > ctx.now);
+
+const lotKey = (ctx: ReadCtx, market: AuctionName): LotKey => {
+  const window = batchId(market, ctx.now);
+  return (id) => tiebreakKey(ctx.state.world.seed, window, 'market_tiebreak', id, 0);
+};
+
+const forAuction = (o: Order, actor: string = o.owner): AuctionOrder => ({
+  order_id: o.id,
+  actor,
+  side: o.side,
+  price: o.limit,
+  qty: o.left,
+  accept_no: o.accept_no,
+});
+
+function auction(ctx: Ctx, market: OrderMarket): void {
+  const orders = takingPart(ctx, market);
+  const merchant = ctx.state.market.merchant;
+  const result = runAuction(
+    // Only the peddler stands on both sides, far apart in price. The rules see two actors.
+    orders.map((o) => forAuction(o, merchant?.id === o.owner && o.side === 'buy' ? merchant.acc : o.owner)),
+    lastPrice(ctx, market),
+    lotKey(ctx, market),
+  );
+  clearBatch(ctx, { ...result, market, orders });
+}
+
+/** The town sells wheat out of its stocks, to bakeries only, at the reference price (economy §4.1). */
+function releaseWheat(ctx: Ctx): void {
+  const release = ctx.state.market.release;
+  const town = ctx.state.gov.town;
+  if (!release || !town) return;
+  const stock = amtToQty(ctx.ledger.available(town.acc, 'wheat'));
+  const orders = takingPart(ctx, 'wheat').filter((o) => o.side === 'buy' && ctx.state.orgs.orgs[o.owner]?.kind === 'bakery');
+  const result = runWheatRelease(
+    orders.map((o) => forAuction(o)),
+    release.left_kg < stock ? release.left_kg : stock,
+    refPrice(ctx, 'wheat'),
+    lotKey(ctx, 'wheat_release'),
+  );
+  clearBatch(ctx, {
+    market: 'wheat_release',
+    price: result.volume > 0 ? result.price : null,
+    volume: result.volume,
+    demand: result.eligible,
+    supply: result.offered,
+    fills: result.fills,
+    orders,
+    town_acc: town.acc,
+  });
+}
+
+export interface BuybackTerms {
+  town_acc: string;
+  /** Kilograms that still fit into the granaries of the town. */
+  capacity_room: number;
+  /** Money that is neither on hold nor put aside for relief. */
+  funds: bigint;
+  /** Wheat of everybody but the town and the peddler, without `wheat:bake`. */
+  private_wheat: number;
+  /** What has to stay with them until the next harvest. */
+  keep: number;
+}
+
+/** The town fills its stocks after a harvest, at the base price (economy §4.1). */
+export function buyBackWheat(ctx: Ctx, terms: BuybackTerms): void {
+  const { town_acc, ...town } = terms;
+  const orders = takingPart(ctx, 'wheat').filter((o) => o.side === 'sell');
+  const result = runWheatBuyback(orders.map((o) => forAuction(o)), town, ctx.rules.economy, lotKey(ctx, 'wheat_buyback'));
+  clearBatch(ctx, {
+    market: 'wheat_buyback',
+    price: result.volume > 0 ? result.price : null,
+    volume: result.volume,
+    demand: result.offered,
+    supply: result.eligible,
+    fills: result.fills,
+    orders,
+    town_acc,
+  });
+}
+
+// ---- commands ----
+
+const Price = Type.String({ pattern: '^[1-9][0-9]{0,17}$', description: 'price of one unit, in the smallest unit of money' });
+const Qty = Type.Integer({ minimum: 1, maximum: 1_000_000 });
+const OrderId = Type.String({ pattern: '^ord_[1-9][0-9]{0,14}$' });
+const strict = { additionalProperties: false };
+/** More than the acts by hand of all markets never pass. */
+const several = { minItems: 1, maxItems: 6 };
+
+const Place = Type.Object(
+  {
+    orders: Type.Array(
+      Type.Object(
+        {
+          market: Type.Union([Type.Literal('wheat'), Type.Literal('bread'), Type.Literal('material')]),
+          side: Type.Union([Type.Literal('buy'), Type.Literal('sell')]),
+          price: Price,
+          qty: Qty,
+          days: Type.Optional(Type.Integer({ minimum: 1, description: 'good until the end of that many days, today included' })),
+        },
+        strict,
+      ),
+      several,
+    ),
+  },
+  strict,
+);
+const Replace = Type.Object(
+  { orders: Type.Array(Type.Object({ order_id: OrderId, price: Price, qty: Qty }, strict), several) },
+  strict,
+);
+const Cancel = Type.Object({ order_ids: Type.Array(OrderId, several) }, strict);
+
+function accountOf(ctx: ReadCtx, person: string): string {
+  const p = ctx.state.people.persons[person];
+  if (!p) throw new Error(`no person ${person}`);
+  return p.acc;
+}
+
+/** Midnight after `days` days, counted from the day of the first auction the order can reach. */
+function expiry(ctx: ReadCtx, days: number): number {
+  const first = toGameTime(nextAuction(ctx.now)).day + days;
+  const last = toGameTime(ctx.now).day + ctx.rules.time.market.order_max_days;
+  return Math.min(first, last) * MINUTES_PER_DAY;
+}
+
+/** Tries every operation in turn on one draft: all of them pass, or none. */
+function tryAll<T>(ctx: ReadCtx, items: readonly T[], one: (draft: MarketDraft, item: T) => Checked<unknown>): Checked<MarketDraft> {
+  const draft = new MarketDraft(ctx);
+  for (const item of items) {
+    const tried = one(draft, item);
+    if (!tried.ok) return tried;
+  }
+  return accept(draft);
+}
+
+function outcome(ctx: Ctx, draft: MarketDraft, markets: readonly OrderMarket[]): CommandOutcome {
+  const holds = draft.events
+    .flatMap((e) => e.ledger ?? [])
+    .flatMap((op) => {
+      if (op.op !== 'hold') return [];
+      return [op.asset === NAT ? { account: op.acc, money: op.amt } : { account: op.acc, item: op.asset, qty: amtToQty(BigInt(op.amt)) }];
+    });
+  draft.commit(ctx);
+  // One ID fits only when everything goes into the same auction.
+  const [market, ...others] = new Set(markets);
+  const window = market !== undefined && others.length === 0 ? { window_id: batchId(market, nextAuction(ctx.now)) } : {};
+  return { status: 'accepted', holds, ...window };
+}
+
+const marketsOf = (ctx: ReadCtx, ids: readonly string[]): OrderMarket[] =>
+  ids.map((id) => (ctx.state.market.orders[id] as Order).market);
+
+export const marketFlow: Flow = {
+  name: 'market',
+  occurrences: {
+    'day.stats': closeDay,
+    'peddler.refill': refillPeddler,
+    'market.apply_changes': applyChanges,
+    'market.batch': (ctx, occ) => {
+      switch (occ.arg) {
+        case 'wheat':
+        case 'bread':
+        case 'material':
+          return auction(ctx, occ.arg);
+        case 'wheat_release':
+          return releaseWheat(ctx);
+        case 'wheat_buyback':
+          return; // Second wave: calls `buyBackWheat` when the granaries and the money for relief are there.
+        case 'bread_emergency':
+          return; // Second wave: the peddler sells bread to those who have none.
+        default:
+          throw new Error(`no auction ${occ.arg}`);
+      }
+    },
+  },
+  commands: {
+    'market.place': defineCommand(Place, {
+      budget: 'action',
+      cost: (p) => p.orders.length,
+      check: (ctx, cmd) => {
+        const max = ctx.rules.time.market.order_max_days;
+        const acc = accountOf(ctx, cmd.person_id);
+        return tryAll(ctx, cmd.payload.orders, (draft, o) => {
+          const days = o.days ?? 1;
+          if (days > max) return refuse('RULE_VIOLATION', `an order is good for ${max} days at most`, { rule: 'market.max_days' });
+          return draft.place({
+            owner: cmd.person_id,
+            acc,
+            market: o.market,
+            side: o.side,
+            limit: BigInt(o.price),
+            qty: o.qty,
+            expires_at: expiry(ctx, days),
+            accept_no: cmd.input_no,
+            by: 'hand',
+            origin: null,
+          });
+        });
+      },
+      run: (ctx, draft, cmd) => outcome(ctx, draft, cmd.payload.orders.map((o) => o.market)),
+    }),
+    'market.replace': defineCommand(Replace, {
+      budget: 'action',
+      cost: (p) => p.orders.length,
+      check: (ctx, cmd) =>
+        tryAll(ctx, cmd.payload.orders, (draft, o) =>
+          draft.change({
+            order_id: o.order_id,
+            owner: cmd.person_id,
+            to: { limit: BigInt(o.price), qty: o.qty },
+            accept_no: cmd.input_no,
+            by: 'hand',
+          }),
+        ),
+      run: (ctx, draft, cmd) => outcome(ctx, draft, marketsOf(ctx, cmd.payload.orders.map((o) => o.order_id))),
+    }),
+    'market.cancel': defineCommand(Cancel, {
+      budget: 'action',
+      cost: (p) => p.order_ids.length,
+      check: (ctx, cmd) =>
+        tryAll(ctx, cmd.payload.order_ids, (draft, id) =>
+          draft.change({ order_id: id, owner: cmd.person_id, to: null, accept_no: cmd.input_no, by: 'hand' }),
+        ),
+      run: (ctx, draft, cmd) => outcome(ctx, draft, marketsOf(ctx, cmd.payload.order_ids)),
+    }),
+  },
+};

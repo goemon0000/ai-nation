@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const K = 'kernel/';
@@ -158,7 +158,79 @@ const MUTANTS = [
   ['travel: no time on the way', 'flows/persons.ts', "ctx.now + ctx.rules.time.daily.town_travel_minutes", "ctx.now + 1"],
   ['travel: trip is public', 'state/people.ts', "type: 'person.trip_planned@1',\n    visibility: `self:${person_id}`", "type: 'person.trip_planned@1',\n    visibility: 'public'"],
   ['travel: never over', 'state/people.ts', "      p.place = place;\n      delete p.trip;\n", "      p.place = place;\n"],
+  // The market
+  ['market: every auction draws the same lots', 'flows/market.ts', 'const window = batchId(market, ctx.now);', 'const window = batchId(market, 60);'],
+  ['market: lots of another purpose', 'flows/market.ts', "'market_tiebreak', id, 0)", "'market_tiebreak', id, 1)"],
+  ['market: the peddler is one actor', 'flows/market.ts', "o.side === 'buy' ? merchant.acc : o.owner", "o.side === 'buy' ? o.owner : o.owner"],
+  ['market: orders of the same minute take part', 'flows/market.ts', 'o.accepted_at < ctx.now', 'o.accepted_at <= ctx.now'],
+  ['market: orders that have ended take part', 'flows/market.ts', 'o.expires_at > ctx.now', 'o.expires_at > 0'],
+  ['market: three acts by hand', 'state/market.ts', 'if (n >= max) {', 'if (n > max) {'],
+  ['market: acts by hand are not counted within a command', 'state/market.ts', 'this.#hands.set(key, n + 1);', ''],
+  ['market: acts by hand never start again', 'state/market.ts', 'if (marketOfHands(key) === d.market) delete own.hands[key];', 'if (key === \'\') delete own.hands[key];'],
+  ['market: orders of a plan count as acts by hand', 'state/market.ts', '  if (by !== \'hand\') return;\n', '  if (by === null) return;\n'],
+  ['market: the difference stays on hold', 'state/market.ts', 'if (back > 0n) ops.push', 'if (back < 0n) ops.push'],
+  ['market: the youngest lots are sold first', 'state/market.ts', 'const lots = free(this.#ledger, r.acc, r.market);', 'const lots = free(this.#ledger, r.acc, r.market).reverse();'],
+  ['market: wheat for baking is for sale', 'state/market.ts', 'ledger.lots(acc, good).filter((l) => l.asset !== WHEAT_TO_BAKE && l.available > 0n)', 'ledger.lots(acc, good).filter((l) => l.available > 0n)'],
+  ['market: a person may buy and sell', 'state/market.ts', 'o.market === r.market && o.side !== r.side && o.expires_at > next', 'o.market === r.market && o.side !== r.side && o.expires_at < 0'],
+  ['market: both sides pass within one command', 'state/market.ts', '[...mine, ...this.#placed].find', '[...mine].find'],
+  ['market: orders that end block the other side', 'state/market.ts', 'o.side !== r.side && o.expires_at > next', 'o.side !== r.side && o.expires_at > 0'],
+  ['market: a change may add quantity', 'state/market.ts', 'if (r.to && r.to.qty > o.left) {', 'if (r.to && r.to.qty < 0) {'],
+  ['market: orders of others can be changed', 'state/market.ts', 'if (!o || o.owner !== r.owner)', 'if (!o)'],
+  ['market: a change of an order that ends', 'state/market.ts', 'if (o.expires_at <= nextAuction(now)) return refuse', 'if (o.expires_at < 0) return refuse'],
+  ['market: what an earlier change put aside stays on hold', 'state/market.ts', 'if (earlier?.extra_hold) ops.push', 'if (earlier === null) ops.push'],
+  ['market: a change is not paid for', 'state/market.ts', 'if (more > this.#ledger.available(o.acc, NAT)) return', 'if (more < 0n) return'],
+  ['market: a cancel leaves the order', 'state/market.ts', 'if (!d.to) return dropOrder(own, d.order_id);', 'if (!d.to) return void delete own.changes[d.order_id];'],
+  ['market: a change keeps its old number', 'state/market.ts', '      o.accept_no = d.accept_no;\n', ''],
+  ['market: the oldest lots go back first', 'state/market.ts', 'for (const h of holdsOf(o).reverse()) {', 'for (const h of holdsOf(o)) {'],
+  ['market: money without cover', 'state/market.ts', 'if (this.#ledger.available(r.acc, NAT) < total) return', 'if (total < 0n) return'],
+  ['market: orders are public', 'state/market.ts', '      type: \'market.order_placed@1\',\n      visibility: scopeOf(r.owner),', '      type: \'market.order_placed@1\',\n      visibility: \'public\','],
+  ['market: the settlement is public', 'state/market.ts', '      type: \'market.settled@1\',\n      visibility: \'admin\',', '      type: \'market.settled@1\',\n      visibility: \'public\','],
+  ['market: fills are public', 'state/market.ts', '        type: \'market.filled@1\',\n        visibility: scopeOf(owner),', '        type: \'market.filled@1\',\n        visibility: \'public\','],
+  ['market: the last price is forgotten', 'state/market.ts', 'ctx.state.market.goods[good]?.last_price ?? ctx.rules', 'ctx.rules'],
+  ['market: the window of the reference price is one minute longer', 'state/market.ts', 'const window = (ctx.state.market.goods[good]?.window ?? []).filter((w) => w.minute > window_from);', 'const window = (ctx.state.market.goods[good]?.window ?? []).filter((w) => w.minute >= window_from);'],
+  ['market: the state keeps old trades', 'state/market.ts', '(before?.window ?? []).filter((w) => w.minute > window_from)', '(before?.window ?? []).filter((w) => w.minute > 0)'],
+  ['market: the numbers of the day go on', 'state/market.ts', 'for (const g of Object.values(own.goods)) g.today =', 'for (const g of Object.values(own.goods).slice(9)) g.today ='],
+  ['market: the peddler never starts again', 'state/market.ts', '      own.peddler = {};\n', ''],
+  ['market: day.stats at minute 0', 'state/market.ts', 'if (day < 0) return; // no day', 'if (day < -1) return; // no day'],
+  ['market: the highest price is the lowest', 'state/market.ts', 'price > today.high) today.high', 'price < today.high) today.high'],
+  ['market: the peddler forgets what he has sold', 'state/market.ts', 'const room = cap - done - out;', 'const room = cap - out;'],
+  ['market: the peddler forgets his open orders', 'state/market.ts', 'const room = cap - done - out;', 'const room = cap - done;'],
+  ['market: the odd ones come late', 'state/market.ts', '(round < rest ? 1 : 0)', '(round >= ROUNDS_PER_DAY - rest ? 1 : 0)'],
+  ['market: the peddler keeps what he bought', 'state/market.ts', 'for (const l of free(ctx.ledger, acc, good)) {', 'for (const l of free(ctx.ledger, acc, good).slice(9)) {'],
+  ['market: the peddler buys on credit', 'state/market.ts', 'affordable < BigInt(qty) ? Number(affordable) : qty', 'qty'],
+  ['market: bread of the peddler hides a shortage', 'state/market.ts', 'if (o.side === \'sell\' && o.owner !== merchant) for_sale', 'if (o.side === \'sell\') for_sale'],
+  ['market: bread is short while some is offered', 'state/market.ts', 'unfilled.buy > 0 && for_sale === 0', 'unfilled.buy > 0'],
+  ['market: a shortage never ends', 'state/market.ts', 'own.bread_short_at = d.short ? d.minute : null;', 'if (d.short) own.bread_short_at = d.minute;'],
+  ['market: a fixed price of the town counts as a trade', 'state/market.ts', 'prices: m === good ? pricesAfter', 'prices: m !== null ? pricesAfter'],
+  ['market: the release is not used up', 'state/market.ts', 'if (d.release_left !== null && own.release) own.release.left_kg = d.release_left;', ''],
+  ['market: released wheat may be sold again', 'state/market.ts', 'to: WHEAT_TO_BAKE, amt: all });\n    ops.push({ op: \'post\', asset: WHEAT_TO_BAKE,', 'to: WHEAT_TO_BAKE, amt: all });\n    ops.push({ op: \'relabel\', acc, from: WHEAT_TO_BAKE, to: \'wheat\', amt: all });\n    ops.push({ op: \'post\', asset: \'wheat\','],
+  ['market: wheat is released to everybody', 'flows/market.ts', 'o.side === \'buy\' && ctx.state.orgs.orgs[o.owner]?.kind === \'bakery\'', 'o.side === \'buy\''],
+  ['market: more is released than the town has', 'flows/market.ts', 'release.left_kg < stock ? release.left_kg : stock', 'release.left_kg'],
+  ['market: orders last from today, not from the next auction', 'flows/market.ts', 'toGameTime(nextAuction(ctx.now)).day + days', 'toGameTime(ctx.now).day + days'],
+  ['market: orders last eight days', 'flows/market.ts', 'return Math.min(first, last) * MINUTES_PER_DAY;', 'return first * MINUTES_PER_DAY;'],
+  ['market: eight days may be asked for', 'flows/market.ts', 'if (days > max) return refuse', 'if (days > max + 1) return refuse'],
+  ['market: one bad part does not stop the command', 'flows/market.ts', 'if (!tried.ok) return tried;', 'if (!tried.ok) break;'],
+  ['market: a command costs one action', 'flows/market.ts', 'cost: (p) => p.orders.length,\n      check: (ctx, cmd) => {', 'cost: () => 1,\n      check: (ctx, cmd) => {'],
+  ['market: a spoiled lot stays in the order', 'state/market.ts', 'filter((h) => ctx.ledger.hold(h).asset === asset)', 'filter((h) => ctx.ledger.hold(h).asset === null)'],
+  ['market: closing forgets the change', 'state/market.ts', 'for (const h of extra ? [...holdsOf(o), extra] : holdsOf(o)) ledger.push', 'for (const h of holdsOf(o)) ledger.push'],
+  ['market: the index keeps filled orders', 'state/market.ts', 'for (const f of d.fills) if (!state.market.orders[f.order_id]) unindex', 'for (const f of d.fills) if (state.market.orders[f.order_id] === null) unindex'],
+  ['market: holds without an order pass', 'state/market.ts', '&& !used.has(id)) bad(', '&& used.has(\'\')) bad('],
 ];
+
+/**
+ * Part of a name before the colon -> the test file most likely to notice. That one runs first, alone;
+ * all others run only when it has noticed nothing, so the verdict is the same as with all of them.
+ */
+const LIKELY = {
+  death: 'persons',
+  mail: 'mail',
+  market: 'market',
+  meal: 'needs',
+  numbers: 'persons',
+  persons: 'persons',
+  social: 'persons',
+  travel: 'persons',
+};
 
 const args = process.argv.slice(2);
 const j = args.indexOf('-j');
@@ -192,24 +264,28 @@ function prepare(n, mutant) {
 }
 
 /** `limit`: a mutant that never ends has been noticed; the tests themselves end far sooner. */
-function runTests(dir, limit) {
+function runTests(dir, limit, file) {
   return new Promise((done) => {
     const p = spawn(
       process.execPath,
-      ['node_modules/vitest/vitest.mjs', 'run', '--testTimeout=60000', '--maxWorkers=3', '--reporter=json', '--outputFile=out.json', 'packages/engine'],
+      ['node_modules/vitest/vitest.mjs', 'run', '--testTimeout=60000', '--maxWorkers=3', '--reporter=json', '--outputFile=out.json', file ? `packages/engine/test/${file}.test.ts` : 'packages/engine'],
       { cwd: dir, stdio: 'ignore', timeout: limit, killSignal: 'SIGKILL' },
     );
     p.on('close', (code, signal) => {
       let failed = [];
       let ran = 0;
+      /** Test file -> number of its tests. */
+      const files = {};
       try {
         const out = JSON.parse(readFileSync(join(dir, 'out.json'), 'utf8'));
         ran = out.numTotalTests;
+        for (const f of out.testResults) files[basename(f.name, '.test.ts')] = f.assertionResults.length;
         failed = out.testResults.flatMap((f) => f.assertionResults.filter((t) => t.status === 'failed').map((t) => t.title));
       } catch {
         // no report: shown as 0 tests
       }
-      done({ code, ran, failed, hung: signal !== null });
+      rmSync(join(dir, 'out.json'), { force: true }); // never taken for the report of the next run
+      done({ code, ran, failed, files, hung: signal !== null });
     });
   });
 }
@@ -228,9 +304,16 @@ try {
     Array.from({ length: Math.min(jobs, wanted.length) }, async () => {
       while (next < wanted.length) {
         const i = next++;
-        const r = await runTests(dirs[i], limit);
+        const file = LIKELY[wanted[i][0].split(':')[0]];
+        if (file && !base.files[file]) throw new Error(`no test file ${file}`);
         // A mutant that does not even load says nothing about the tests.
-        const verdict = r.hung ? 'noticed' : r.code === 0 ? 'MISSED ' : r.ran < base.ran ? 'BROKEN ' : 'noticed';
+        const judge = (r, tests) => (r.hung ? 'noticed' : r.code === 0 ? 'MISSED ' : r.ran < tests ? 'BROKEN ' : 'noticed');
+        let r = file && (await runTests(dirs[i], limit, file));
+        let verdict = r && judge(r, base.files[file]);
+        if (verdict !== 'noticed') {
+          r = await runTests(dirs[i], limit);
+          verdict = judge(r, base.ran);
+        }
         if (verdict !== 'noticed') missed++;
         console.log(`${verdict} ${wanted[i][0]}${verdict === 'noticed' ? ` (${r.hung ? `did not end in ${limit} ms` : `${r.failed.length}: ${r.failed[0]}`})` : ''}`);
       }
