@@ -10,7 +10,7 @@ E1〜E3 は済んだ（E1 = 核・人物・食事・創設・試験の道具・�
 2. `src/state/<区分>.ts` に状態のモジュール（適用・索引・`refs`・不変条件）と補助関数（§9）。見本は `people.ts`。
 3. `src/flows/<名前>.ts` に出来事とコマンドの処理。見本は `needs.ts`。
 4. `src/index.ts` で登録し、`OWNERLESS` と `PENDING` から自分の分を消す。消し忘れも消し過ぎも、起動の時に例外になる。足すのは `engineParts()` の `modules`・`flows` の行。登録表を自分で組む試験も `engineParts()` から作り、変える所だけ差し替える（区分が増えても書き直さなくてよい）。
-5. 試験は `test/<名前>.test.ts`。`npm run check` と `npm run check:mutants` の両方を通す。壊し方を自分の規則の分だけ `scripts/check-mutants.mjs` に足す。
+5. 試験は `test/<名前>.test.ts`。`npm run check` と `npm run check:mutants` の両方を通す。壊し方を自分の規則の分だけ `scripts/check-mutants.mjs` に足す（host の分は `npm run check:mutants -- -p host`）。
 
 `index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。後の段へ送った物は [engine-later.md](engine-later.md)。
 

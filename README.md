@@ -38,7 +38,7 @@ npm run check
 
 ## 改造する
 
-- 税率・生産量・時刻などの数字は [rules/first-town/](rules/first-town/) の JSON にあります。町の性格を変えるなら、まずここです。
+- 税率・生産量・時刻などの数字は [rules/first-town/](rules/first-town/) の JSON にあります。町の性格を変えるなら、まずここです。変えたら `version.json` の版の名前とハッシュも変えます（合わない時は、正しいハッシュを示して止まります）。
 - 仕組みは [packages/](packages/) にあります。
 
 | パッケージ | 中身 |
@@ -48,7 +48,7 @@ npm run check
 | `rules` | ルールの計算（純関数だけ） |
 | `store` | イベントの保存 |
 | `engine` | 世界を進める本体 |
-| `host` | サーバ（これから） |
+| `host` | 世界を保存しながら動かす役（コマンドの受付・時計・区画の間の便・復元）。HTTP の口はこれから |
 
 作りの説明は [docs/spec/engine-impl.md](docs/spec/engine-impl.md)、設計の理由は [docs/adr/](docs/adr/) にあります。変更を送る時は [CONTRIBUTING.md](CONTRIBUTING.md) を見てください。
 

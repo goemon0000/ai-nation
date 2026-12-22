@@ -74,3 +74,4 @@ export {
 } from './kernel/runtime.ts';
 export type { Progress, ShardState } from './kernel/state.ts';
 export { letterOf } from './state/mail.ts';
+export { visibleTo } from './kernel/commands.ts';

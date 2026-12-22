@@ -1,7 +1,7 @@
-// Breaks the engine on purpose, one place at a time, and expects the engine tests to notice.
-// Not part of `npm run check` (it runs the engine tests once per mutant): use it after changing the
+// Breaks the engine or the host on purpose, one place at a time, and expects its tests to notice.
+// Not part of `npm run check` (it runs the tests once per mutant): use it after changing the
 // kernel or the harness. Works on copies in a temporary directory; the sources are never touched.
-//   node scripts/check-mutants.mjs [-j N] [part of a name]
+//   node scripts/check-mutants.mjs [-j N] [-p host] [part of a name]
 import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -9,8 +9,8 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const K = 'kernel/';
-/** [name, file in packages/engine/src, exact text (must occur once), replacement] */
-const MUTANTS = [
+/** [name, file in src of the package, exact text (must occur once), replacement] */
+const ENGINE = [
   // Indexes and the plan
   ['index: people out of order', 'state/people.ts', "insertSorted(index.ids, data<Created>(event).person_id, compareId)", "void index.ids.unshift(data<Created>(event).person_id)"],
   ['index: people not updated', 'state/people.ts', "(index, event) => insertSorted(index.ids, data<Created>(event).person_id, compareId)", "() => {}"],
@@ -1564,7 +1564,7 @@ const MUTANTS = [
  * Part of a name before the colon -> the test file most likely to notice. That one runs first, alone;
  * all others run only when it has noticed nothing, so the verdict is the same as with all of them.
  */
-const LIKELY = {
+const LIKELY_ENGINE = {
   proxy: 'substitute',
   living: 'substitute',
   actual: 'feeding',
@@ -1615,11 +1615,131 @@ const LIKELY = {
   worth: 'feeding',
 };
 
+/** The same for packages/host/src. The part before the colon is the test file that runs first. */
+const HOST = [
+  // One shard
+  ['shard: events are not filtered', 'shard.ts', "e.visibility !== 'public' : !visibleTo(state, viewer, e.visibility)", "false : false"],
+  ['shard: the public sees what a person sees', 'shard.ts', "viewer === null ? e.visibility !== 'public'", "viewer === null ? e.visibility === 'admin'"],
+  ['shard: a page starts at the last event again', 'shard.ts', "from_seq: after + 1, to_seq: to", "from_seq: after, to_seq: to"],
+  ['shard: a full page skips the rest', 'shard.ts', "return { events, after: e.seq };", "return { events, after: to };"],
+  ['shard: hidden events are looked at for ever', 'shard.ts', "    return { events, after: to };\n", "    return { events, after: events.at(-1)?.seq ?? after };\n"],
+  ['shard: a doubtful store is not opened again', 'shard.ts', "if (e instanceof StoreError && e.code === 'failed') this.recover(e);", ""],
+  ['shard: every refusal opens the store again', 'shard.ts', "e instanceof StoreError && e.code === 'failed'", "e instanceof StoreError"],
+  ['shard: a stopped shard takes inputs', 'shard.ts', "  append(input: InputPayload, received_at: number): AppendResult {\n    this.checkRunning();\n", "  append(input: InputPayload, received_at: number): AppendResult {\n"],
+  ['shard: a stopped shard works on', 'shard.ts', "if (this.error) return false;\n    let left", "let left"],
+  ['crash: empty transactions are forgotten', 'shard.ts', "if (empty.length) this.store.commitEmpty(empty);", ""],
+  ['crash: empty transactions are written after the next', 'shard.ts', "          flush();\n          this.store.commit(step.tx);", "          this.store.commit(step.tx);\n          flush();"],
+  ['crash: empty transactions are lost at the end of a slice', 'shard.ts', "          if (left-- <= 0) {\n            flush();\n", "          if (left-- <= 0) {\n"],
+  ['shard: one more than the slice', 'shard.ts', "if (left-- <= 0)", "if (left-- < 0)"],
+  ['shard: no daily snapshot', 'shard.ts', "if (Math.floor(this.now / DAY) > this.snapshotDay) this.snapshot();", ""],
+  ['shard: a snapshot after every input', 'shard.ts', "if (Math.floor(this.now / DAY) > this.snapshotDay) this.snapshot();", "this.snapshot();"],
+  ['shard: a failed snapshot is tried at every input', 'shard.ts', "    this.snapshotDay = Math.floor(now / DAY);\n", ""],
+  ['shard: snapshots are not checked', 'shard.ts', "if (bad !== null) throw new Error(bad);", ""],
+  ['shard: old snapshots stay', 'shard.ts', "      this.store.pruneSnapshots(SNAPSHOTS_KEPT);\n", ""],
+  ['shard: two snapshots are kept', 'shard.ts', "SNAPSHOTS_KEPT = 3", "SNAPSHOTS_KEPT = 2"],
+  ['shard: the same failure for ever', 'shard.ts', "if (this.failedAt === tx_no) return this.fail(cause);", ""],
+  ['shard: stops at the first failure', 'shard.ts', "if (this.failedAt === tx_no) return", "return"],
+  ['shard: stops at the second failure anywhere', 'shard.ts', "if (this.failedAt === tx_no)", "if (this.failedAt !== null)"],
+  ['shard: a restart remembers the old failure', 'shard.ts', "    this.error = null;\n    this.failedAt = null;\n", "    this.error = null;\n"],
+  ['shard: a restart leaves it stopped', 'shard.ts', "    this.error = null;\n    this.failedAt = null;\n", "    this.failedAt = null;\n"],
+  ['shard: a file that cannot be restored throws', 'shard.ts', "return this.fail(new Error(`${messageOf(cause)}; and", "throw (new Error(`${messageOf(cause)}; and"],
+  ['shard: no snapshot at the end', 'shard.ts', "const hash = this.error ? null : this.snapshot();", "const hash = null;"],
+  ['world: the file stays open', 'shard.ts', "  close(): void {\n    this.store.close();\n", "  close(): void {\n"],
+  ['world: a file that cannot be restored stays open', 'shard.ts', "      this.store.close();\n      throw e;\n    }\n  }\n\n  // ---- what", "      throw e;\n    }\n  }\n\n  // ---- what"],
+  ['shard: skipped snapshots are not told', 'shard.ts', "for (const s of skipped) this.log", "for (const s of [] as typeof skipped) this.log"],
+  ['scheduler: a pause is forgotten by a restart', 'shard.ts', "this.pausedInQueue = p.paused;", "this.pausedInQueue = false;"],
+  ['scheduler: a pause that waits is forgotten by a restart', 'shard.ts', "    for (const input of store.pendingInputs()) this.noteQueued(input);\n", ""],
+  ['scheduler: a pause is not seen at once', 'shard.ts', "if (done.outcome === 'added') this.noteQueued(input);", ""],
+  ['mail: letters that have arrived are forgotten', 'shard.ts', "for (const [from, no] of Object.entries(this.rt.state.mail.received)) this.mailQueued.set(from, no);", ""],
+  ['mail: letters that wait are forgotten', 'shard.ts', "if (input.kind === 'mail') this.mailQueued.set(...senderAndNo(input.mail_id));", ""],
+  ['mail: the outbox is empty after a restart', 'shard.ts', "types: ['mail.sent@1'] })) this.post(e);", "types: ['mail.sent@1'] })) void e;"],
+  ['mail: the outbox is filled again after a failure', 'shard.ts', "Math.max(this.outboxSeq, archived) + 1", "archived + 1"],
+  ['mail: letters wait for a restart', 'shard.ts', "      this.post(e);\n      this.outboxSeq = e.seq;", "      this.outboxSeq = e.seq;"],
+  ['mail: the outbox forgets how far it is', 'shard.ts', "      this.post(e);\n      this.outboxSeq = e.seq;", "      this.post(e);"],
+  // The carrier
+  ['mail: letters for a stopped shard', 'carrier.ts', "if (!to || to.stopped) continue;", "if (!to) continue;"],
+  ['mail: a missing letter is passed over', 'carrier.ts', "if (no > last + 1) {", "if (false) {"],
+  ['mail: a missing letter does not stop the shard', 'carrier.ts', "            to.fail(", "            void ("],
+  ['mail: a letter twice', 'carrier.ts', "if (no === last + 1) {", "if (true) {"],
+  ['mail: letters stay in the outbox', 'carrier.ts', "      letters.splice(0, taken);\n", ""],
+  ['mail: letters that were not taken are dropped', 'carrier.ts', "letters.splice(0, taken);", "letters.splice(0);"],
+  ['mail: a letter that was not taken is not told', 'carrier.ts', "        log?.({ shard_id: to_shard, kind: 'append_failed', message: messageOf(e) });\n", ""],
+  ['mail: nobody says that a letter was carried', 'carrier.ts', "            carried++;\n", ""],
+  // The clock
+  ['scheduler: goes on while a shard stands still', 'scheduler.ts', "if (this.shards.some((s) => s.stopped)) {", "if (this.shards.every((s) => s.stopped)) {"],
+  ['scheduler: every tick is a step', 'scheduler.ts', "if (next !== null && now < next && next - now <= this.interval) {", "if (false) {"],
+  ['scheduler: waits for a wall clock that was set back', 'scheduler.ts', "now < next && next - now <= this.interval", "now < next"],
+  ['scheduler: drifts', 'scheduler.ts', "(onTime ? next : now) + this.interval", "now + this.interval"],
+  ['scheduler: catches up', 'scheduler.ts', "now >= next && now - next < this.interval;", "now >= next;"],
+  ['scheduler: runs during a pause', 'scheduler.ts', "if (this.paused) return false;", ""],
+  ['scheduler: a pause must be everywhere', 'scheduler.ts', "return this.shards.some((s) => s.paused);", "return this.shards.every((s) => s.paused);"],
+  ['scheduler: a shard stays behind', 'scheduler.ts', "if (behind.length) return this.advance(behind, furthest, now);", ""],
+  ['scheduler: those ahead go on', 'scheduler.ts', "return this.advance(behind, furthest, now);", "return this.advance(this.shards, furthest + this.step, now);"],
+  ['scheduler: never slower', 'scheduler.ts', "    this.adjust(furthest);\n", ""],
+  ['scheduler: the credit is not used', 'scheduler.ts', "    if (due) this.credit -= NORMAL;\n", ""],
+  ['scheduler: slow means silent', 'scheduler.ts', "return this.advance(this.shards, due ? furthest + this.step : furthest, now);", "return due && this.advance(this.shards, furthest + this.step, now);"],
+  ['scheduler: slow only in name', 'scheduler.ts', "due ? furthest + this.step : furthest", "furthest + this.step"],
+  ['scheduler: slower without end', 'scheduler.ts', "Math.max(this.minSpeed, Math.floor(before / 2))", "Math.floor(before / 2)"],
+  ['scheduler: lag of one step counts', 'scheduler.ts', "LAG_STEPS = 2", "LAG_STEPS = 1"],
+  ['scheduler: faster after one calm tick', 'scheduler.ts', "CALM_TICKS = 10", "CALM_TICKS = 1"],
+  ['scheduler: calm is not counted anew', 'scheduler.ts', "      this.calm = 0;\n      this.speed = Math.max", "      this.speed = Math.max"],
+  ['scheduler: calm counts once', 'scheduler.ts', "      this.calm = 0;\n      this.speed = Math.min", "      this.speed = Math.min"],
+  ['scheduler: faster than normal', 'scheduler.ts', "Math.min(NORMAL, before * 2)", "before * 2"],
+  ['scheduler: never fast again', 'scheduler.ts', "before < NORMAL && ++this.calm >= CALM_TICKS", "false"],
+  ['scheduler: the speed is not told', 'scheduler.ts', "if (this.speed !== before) {", "if (false) {"],
+  ['scheduler: restarts make it faster', 'scheduler.ts', "return last < 0 ? null : last + this.interval;", "return null;"],
+  ['scheduler: a pause for some twice', 'scheduler.ts', "for (const s of this.shards) if (s.paused === from) s.append", "for (const s of this.shards) s.append"],
+  ['scheduler: a pause passes over a stopped shard', 'scheduler.ts', "    if (stopped?.stopped) throw stopped.stopped;\n", ""],
+  ['scheduler: the engine is not told the speed', 'scheduler.ts', "speed_bp: this.speed }", "speed_bp: NORMAL }"],
+  ['scheduler: one bad shard holds the others', 'scheduler.ts', "        this.log?.({ shard_id: s.shard_id, kind: 'append_failed', message: messageOf(e) });\n", "        throw e;\n"],
+  // The gate
+  ['gate: no limit', 'gate.ts', "if (Buffer.byteLength(text, 'utf8') > MAX_COMMAND_BYTES)", "if (false)"],
+  ['gate: letters are counted, not bytes', 'gate.ts', "Buffer.byteLength(text, 'utf8') > MAX", "text.length > MAX"],
+  ['gate: one byte too few', 'gate.ts', "'utf8') > MAX_COMMAND_BYTES", "'utf8') >= MAX_COMMAND_BYTES"],
+  ['gate: the contract is not checked', 'gate.ts', "if (!isEnvelope.Check(envelope)) {", "if (false) {"],
+  ['gate: half a character', 'gate.ts', "if (halfCharacter(canonicalJson(envelope)))", "if (canonicalJson(envelope) === '')"],
+  ['gate: only the first half is seen', 'gate.ts', "/^\\\\ud[89a-f]/", "/^\\\\ud[89ab]/"],
+  ['gate: a backslash before a u is half a character', 'gate.ts', "canonical.match(/\\\\(?:u....|.)/g)", "canonical.match(/\\\\u..../g)"],
+  ['gate: what cannot be canonical is thrown', 'gate.ts', "if (!(e instanceof CanonicalError)) throw e;", "throw e;"],
+  ['gate: a conflict gets a receipt', 'gate.ts', "if (outcome === 'conflict') return", "if (false) return"],
+  ['gate: a resend has no result', 'gate.ts', "result: status === 'done' ? (result as SubmitResult) : null", "result: null"],
+  ['gate: more about the caller is stored', 'gate.ts', "...pick(who), envelope", "...who, envelope"],
+  // The world
+  ['world: founded for another world', 'world.ts', "if (b.world_id !== options.world_id) throw", "if (false) throw"],
+  ['world: a living world is founded again', 'world.ts', "if (shards.some((s) => s.lastAdvanceNo > 0)) throw", "if (false) throw"],
+  ['world: another founding is passed over', 'world.ts', "if (outcome === 'conflict') throw", "if (false) throw"],
+  ['world: an empty shard is opened', 'world.ts', "if (empty) throw", "if (false) throw"],
+  ['world: no shards', 'world.ts', "if (ids.length === 0 || new Set", "if (new Set"],
+  ['world: a shard twice', 'world.ts', "ids.length === 0 || new Set(ids).size !== ids.length", "ids.length === 0"],
+  ['world: files stay open after a bad start', 'world.ts', "      for (const s of shards) s.close();\n      throw e;", "      throw e;"],
+  ['world: no mail', 'world.ts', "return carry(this.shards, this.clock(), this.log) > 0 || more;", "return more;"],
+  ['world: mail is not work', 'world.ts', "return carry(this.shards, this.clock(), this.log) > 0 || more;", "carry(this.shards, this.clock(), this.log);\n    return more;"],
+  ['world: only the last shard counts', 'world.ts', "more = s.work(slice) || more;", "more = s.work(slice);"],
+  ['world: later shards wait for the first', 'world.ts', "more = s.work(slice) || more;", "more = more || s.work(slice);"],
+  ['world: nobody can wake it', 'world.ts', "    this.wakeUp?.();\n", ""],
+  ['world: the signal does not wake it', 'world.ts', "    signal.addEventListener('abort', wake);\n", ""],
+  ['world: fractions of a millisecond', 'world.ts', "this.clock = () => Math.floor(clock());", "this.clock = clock;"],
+  ['world: the queue is left at the end', 'world.ts', "  stop(): Map<string, string | null> {\n    this.drain();\n", "  stop(): Map<string, string | null> {\n"],
+  // The rules
+  ['world: rules that changed', 'rules.ts', "if (sha256 !== file.sha256) {", "if (false) {"],
+  ['world: only the economy has a version', 'rules.ts', "canonicalJson({ economy, time, human })", "canonicalJson({ economy })"],
+  ['world: any version file', 'rules.ts', "if (!Value.Check(VersionFile, file)) throw", "if (false) throw"],
+];
+const LIKELY_HOST = { shard: 'shard', crash: 'crash', mail: 'mail', scheduler: 'scheduler', gate: 'gate', world: 'world' };
+
 const args = process.argv.slice(2);
 const j = args.indexOf('-j');
 // Each job runs up to 3 threads. The Windows machine is shared with other work: 6 threads at most.
 const most = process.platform === 'win32' ? 2 : 12;
 const jobs = j < 0 ? Math.max(1, Math.min(most, Math.floor(availableParallelism() / 3))) : Number(args.splice(j, 2)[1]);
+const p = args.indexOf('-p');
+const pkg = p < 0 ? 'engine' : args.splice(p, 2)[1];
+if (pkg !== 'engine' && pkg !== 'host') {
+  console.error('check-mutants: -p is engine or host');
+  process.exit(2);
+}
+const MUTANTS = pkg === 'host' ? HOST : ENGINE;
+const LIKELY = pkg === 'host' ? LIKELY_HOST : LIKELY_ENGINE;
 const wanted = MUTANTS.filter(([name]) => name.includes(args[0] ?? ''));
 if (!(jobs >= 1) || wanted.length === 0) {
   console.error('check-mutants: nothing to do');
@@ -1631,22 +1751,20 @@ const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'ai-nation-mutants-'
 
 /** The text of the file with the mutant in it. */
 function changed([name, file, from, to]) {
-  const text = readFileSync(join(root, 'packages/engine/src', file), 'utf8').replaceAll('\r\n', '\n');
+  const text = readFileSync(join(root, `packages/${pkg}/src`, file), 'utf8').replaceAll('\r\n', '\n');
   if (text.split(from).length !== 2) throw new Error(`${name}: the text to replace occurs ${text.split(from).length - 1} times in ${file}`);
   return text.replace(from, () => to);
 }
 
-/** A copy of the engine next to links to everything else. The copies with a mutant are made from copy 0. */
+/** A copy of the package next to links to everything else. The copies with a mutant are made from copy 0. */
 function prepare(n, file, text) {
   const from = n === 0 ? root : join(temp, '0');
   const dir = join(temp, String(n));
   mkdirSync(join(dir, 'packages'), { recursive: true });
-  cpSync(join(from, 'packages/engine/src'), join(dir, 'packages/engine/src'), { recursive: true });
-  cpSync(join(from, 'packages/engine/test'), join(dir, 'packages/engine/test'), { recursive: true });
-  cpSync(join(from, 'packages/engine/package.json'), join(dir, 'packages/engine/package.json'));
+  for (const part of ['src', 'test', 'package.json']) cpSync(join(from, `packages/${pkg}`, part), join(dir, `packages/${pkg}`, part), { recursive: true });
   cpSync(join(from, 'package.json'), join(dir, 'package.json'));
-  for (const name of ['node_modules', 'rules']) symlinkSync(join(root, name), join(dir, name), 'junction');
-  if (file) writeFileSync(join(dir, 'packages/engine/src', file), text);
+  for (const name of ['node_modules', 'rules', ...(pkg === 'host' ? ['packages/engine'] : [])]) symlinkSync(join(root, name), join(dir, name), 'junction');
+  if (file) writeFileSync(join(dir, `packages/${pkg}/src`, file), text);
   return dir;
 }
 
@@ -1656,7 +1774,7 @@ function runTests(dir, limit, file) {
   return new Promise((done) => {
     const p = spawn(
       process.execPath,
-      ['node_modules/vitest/vitest.mjs', 'run', '--testTimeout=60000', '--maxWorkers=3', '--reporter=json', '--outputFile=out.json', ...(file ? ['--bail=1', `packages/engine/test/${file}.test.ts`] : ['packages/engine'])],
+      ['node_modules/vitest/vitest.mjs', 'run', '--testTimeout=60000', '--maxWorkers=3', '--reporter=json', '--outputFile=out.json', ...(file ? ['--bail=1', `packages/${pkg}/test/${file}.test.ts`] : [`packages/${pkg}`])],
       { cwd: dir, stdio: 'ignore', timeout: limit, killSignal: 'SIGKILL' },
     );
     p.on('close', (code, signal) => {
