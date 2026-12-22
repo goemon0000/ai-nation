@@ -66,7 +66,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 - 手で食べた時、今日の予定が残っていれば取り消して翌日を足す。
 - `person.set_meal_time` は今日の分を変えない。食事の時刻は本人にだけ見せる。
 - `day.close` は「前の日に食べたか」で空腹を進め、変わった人だけを 1 つのイベントに載せる（admin）。時刻 0 では何もしない。
-- 救済（E2）で足す物: 取り置きから食べる、食べる物が無い時の再判定。腐敗が入ると、パンを何日分も持たせた今の試験の期待は変わる。
+- 救済（E2）で足す物: 取り置きから食べる、食べる物が無い時の再判定。
 
 ## 9. 補助関数の名前
 
@@ -79,7 +79,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 | `land` | `rollWeather`・`announceForecast`・`leaseParcel`・`sow`・`tend`・`harvest` | farming・labor |
 | `market` | `placeOrder`・`requestChange`・`applyChanges`・`clearBatch`・`closeOrders`・`shrinkOrders`・`closeDay`・`refillPeddler`・`setRelease` | market・plans・spoilage・needs |
 | `labor` | `openJob`・`closeJob`・`setApplications`・`hire`・`planShift`・`cutShift`・`dropShift`・`startShift`・`endShift`・`payWage`・`giveNotice`・`endContract`・`setCapacity` | labor・plans |
-| `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:spoil` へ。状態は変えない） | labor・spoilage |
+| `production` | `addFacility`・`startRun`・`finishRun`・`startConstruction`・`advanceConstruction`・`finishConstruction`・`spoil`（腐った山を `ext:spoil` へ。状態は変えない）・`retireLots`（誰も持たないロットを畳む。状態は変えない） | labor・spoilage |
 | `plans` | `setPlan`・`openDay`・`endPlan`・`setSubstitute`・`recordActual`・`tripGuard`・`openTask`・`closeTask`・`dropTasks` | plans・market・labor |
 | `relief` | `openReliefDay`・`grantRation`・`recordShortfall`・`useRation`・`returnRations`・`closeReliefDay`・`recordTransfer`・`dropTransfers` | needs・market・orgs |
 | `orgs` | `foundOrg`・`endowOrg`（初期の資金・財・持分。創設だけ。公開しないので `foundOrg` と別のイベント。同じ取引で続けて呼ぶ）（ここまで済）・`setManager`・`setPayout`・`moveShares`・`payDividend`・`openMeeting`・`castVote`・`closeMeeting`・`managerSeen` | orgs・genesis |
@@ -113,4 +113,4 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 
 ## 12. 古いロットの片付け（日替わり・E2）
 
-`ledgerView.lots(EXT.produce, 財)` のロットのうち `holders(asset) === 0` の物へ `{op: 'retire', asset}` を出す（台帳の細目は ADR-0014）。
+腐る財について、全部の外部口座の `ledgerView.lots(口座, 財)` のロットのうち `holders(asset) === 0` の物へ `{op: 'retire', asset}` を出す（台帳の細目は ADR-0014）。郵便で来たロットは `ext:clearing` にだけ行がある。輸送中の物は `holders` に数えるので畳まない。

@@ -25,6 +25,7 @@ interface ConstructionFinished { construction_id: string; facility: FacilityAdde
 /** `from`: the lots, each with what was free and what was held. */
 export interface SpoiledLot { asset: string; free: string; held: { hold: string; amt: string }[] }
 interface Spoiled { owner: string; acc: string; reason: 'old' | 'overflow'; lots: SpoiledLot[] }
+interface LotsRetired { assets: string[] }
 
 const data = <T>(event: EventEnvelope): T & CommonData => event.data as T & CommonData;
 
@@ -85,6 +86,7 @@ export const production: StateModule<'production'> = {
     },
     // The goods are in the ledger; nothing is kept here.
     'goods.spoiled@1': () => {},
+    'goods.lots_retired@1': () => {},
   },
   derive: () => null,
   refs: {
@@ -292,4 +294,15 @@ export function spoil(ctx: Ctx, owner: string, reason: Spoiled['reason'], lots: 
     ...held.map(({ hold, amt }): LedgerOp => ({ op: 'use', hold, legs: [[EXT.spoil, amt]] })),
   ]);
   ctx.emit({ type: 'goods.spoiled@1', visibility: insideOf(ctx, owner), data: { owner, acc, reason, lots } satisfies Spoiled, ledger });
+}
+
+/** Forgets lots that nobody has any more. What was made and used of them still counts, without the lot. */
+export function retireLots(ctx: Ctx, assets: readonly string[]): void {
+  if (assets.length === 0) return;
+  ctx.emit({
+    type: 'goods.lots_retired@1',
+    visibility: 'admin',
+    data: { assets: [...assets] } satisfies LotsRetired,
+    ledger: assets.map((asset): LedgerOp => ({ op: 'retire', asset })),
+  });
 }

@@ -6,7 +6,9 @@ import { takeMail } from './flows/mail.ts';
 import { marketFlow } from './flows/market.ts';
 import { needs } from './flows/needs.ts';
 import { persons, travel, type DayFacts } from './flows/persons.ts';
+import { plans } from './flows/plans.ts';
 import { production as productionFlow } from './flows/production.ts';
+import { spoilage } from './flows/spoilage.ts';
 import type { ReadCtx } from './kernel/module.ts';
 import { buildRegistry, type EngineParts, type Registry } from './kernel/registry.ts';
 import type { ModuleSlice } from './kernel/state.ts';
@@ -23,13 +25,11 @@ import { social } from './state/social.ts';
 
 /** Kinds of the occurrence table that nobody handles yet. They happen, without events. */
 export const PENDING: readonly string[] = [
-  'day.expire',
   'gov.law_effective',
   'task.deadline',
   'gov.deadline',
   'org.deadline',
   'travel.end',
-  'day.spoil',
   'season.distribute',
   'relief.assess',
   'plan.open',
@@ -54,7 +54,7 @@ export interface Extras {
 /** All parts of the engine. Tests put their own next to these. */
 export const engineParts = ({ facts, isPlace }: Extras = {}): EngineParts => ({
   modules: [people, social, land, market, labor, production, relief, orgs, gov, mail],
-  flows: [needs, persons(facts), marketFlow, laborFlow, productionFlow, farming, ...(isPlace ? [travel(isPlace)] : [])],
+  flows: [needs, persons(facts), marketFlow, laborFlow, productionFlow, farming, spoilage, plans, ...(isPlace ? [travel(isPlace)] : [])],
   mail: (ctx, input) => takeMail(ctx, input, {}),
   genesis,
   genesisBody: GenesisBody,

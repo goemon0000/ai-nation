@@ -156,7 +156,7 @@ describe('registry', () => {
   });
 
   it('refuses gaps and doubles', () => {
-    expect(() => buildRegistry({ ...parts, pending: PENDING.slice(1) })).toThrow('nobody handles day.expire');
+    expect(() => buildRegistry({ ...parts, pending: PENDING.slice(1) })).toThrow(`nobody handles ${PENDING[0]}`);
     expect(() => buildRegistry({ ...parts, pending: [...PENDING, 'day.close'] })).toThrow('still pending');
     expect(() => buildRegistry({ ...parts, pending: [...PENDING, 'day.nothing'] })).toThrow('not in the table');
     expect(() => buildRegistry({ ...parts, flows: [...parts.flows, needs] })).toThrow('registered twice');

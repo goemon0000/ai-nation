@@ -316,6 +316,11 @@ describe('time', () => {
     const r = play(place(x, 2, o('wheat', 'sell', 150, 1)).advance(DAY + 60));
     expect(cleared(r, 'wheat', DAY)).toMatchObject({ volume: 0, unfilled: { buy: 0, sell: 1 } });
     expect(cleared(r, 'wheat', DAY + 60).volume).toBe(0);
+    // 日の途中で終わる注文は、00:00 に閉じるまで残っていても、板寄せには加わらない
+    const y = new Script([RICH, FARMER]).advance(10).command(1, 'test.order', { owner: per(1), acc: acc(1), market: 'wheat', side: 'buy', limit: '200', qty: 1, expires_at: 120 });
+    const early = play(place(y.advance(70), 2, o('wheat', 'sell', 150, 1)).advance(120));
+    expect(cleared(early, 'wheat', 120)).toMatchObject({ volume: 0, unfilled: { buy: 0, sell: 1 } });
+    expect(Object.keys(orders(early))).toHaveLength(2);
   });
 });
 

@@ -19,8 +19,12 @@ const human = (...on: Switch[]): HumanRules => {
   return parseHuman(copy);
 };
 const OFF = human();
-type Extras = Parts & { human?: HumanRules };
-const opt = ({ human = OFF, ...parts }: Extras = {}) => options({ rules: { ...rules, human }, registry: createRegistry(parts) });
+type Extras = Parts & { human?: HumanRules; economy?: typeof rules.economy };
+const opt = ({ human = OFF, economy = rules.economy, ...parts }: Extras = {}) =>
+  options({ rules: { ...rules, economy, human }, registry: createRegistry(parts) });
+/** パンが腐らない町。長い間、毎日食べる人が要る試験で使う（手持ちのパンは 3 日しかもたない）。 */
+const goods = { ...rules.economy.goods, bread: { ...rules.economy.goods.bread, spoil_days: null } };
+const economy: typeof rules.economy = { ...rules.economy, goods };
 /** `day.person` が何もしない町。 */
 const without = () => {
   const parts = engineParts();
@@ -167,7 +171,7 @@ describe('skills and body', () => {
   it('starve to death only with the switch, and leave no plans behind', () => {
     const facts = { ...idle, risk: () => noRisk };
     const s = new Script([bread(90), {}]).advance(at(80, 1)).command(2, 'person.eat').command(1, 'person.set_meal_time', { meal_minute: 5 });
-    const r = go(s.inputs, { human: human('body', 'mortality'), facts });
+    const r = go(s.inputs, { economy, human: human('body', 'mortality'), facts });
     const [died, ...more] = ofType(r, 'person.died@1');
     expect(more).toEqual([]);
     expect(died).toMatchObject({ visibility: 'admin', data: { person_id: per(2), cause: 'starvation' } });
@@ -220,7 +224,7 @@ describe('the mood, the needs and the persona', () => {
 
   it('change the persona once for every year of the body, and only then', () => {
     const year = Array.from({ length: 200 }, (_, d) => d).find((d) => bodyYears(0, d, OFF) === 1) ?? expect.fail('no year');
-    const until = (day: number) => go(new Script([bread(90)]).advance(at(day, 1)).inputs);
+    const until = (day: number) => go(new Script([bread(90)]).advance(at(day, 1)).inputs, { economy });
     const [first, before, on, second] = [until(0), until(year - 1), until(year), until(2 * year)];
     expect(human_(before, 1)).toEqual(human_(first, 1));
     expect(human_(on, 1).years).toBe(1);
@@ -415,7 +419,7 @@ describe('invariants', () => {
 
 it('keeps a person small', () => {
   const size = (extras: Extras) => {
-    const r = go(new Script([bread(90), bread(90), bread(90)]).advance(at(50, 1)).inputs, extras);
+    const r = go(new Script([bread(90), bread(90), bread(90)]).advance(at(50, 1)).inputs, { economy, ...extras });
     return Math.max(...Object.values(r.rt.state.people.persons).map((p) => encodeState(p).length));
   };
   const sizes = { off: size({ human: OFF, facts: busy }), on: size({ human: human('body', 'skills'), facts: busy }) };
