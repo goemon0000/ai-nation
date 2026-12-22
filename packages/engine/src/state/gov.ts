@@ -220,7 +220,8 @@ export const gov: StateModule<'gov'> = {
     for (const p of Object.values(own.programmes)) {
       if (p.hold === null) continue;
       const h = ledger.holds[p.hold];
-      if (h?.acc !== town.acc || h.purpose !== p.body.kind || h.ref !== p.id) out.push(`gov: ${p.id} has no money on hold`);
+      // The ledger drops a hold once it is spent to the last coin.
+      if (h && (h.acc !== town.acc || h.purpose !== p.body.kind || h.ref !== p.id)) out.push(`gov: the money of ${p.id} is on hold for something else`);
     }
     return out;
   },
@@ -383,11 +384,12 @@ export function startProgramme(ctx: Ctx, town: Readonly<Town>, programme: Omit<P
 export function endProgramme(ctx: Ctx, programme_id: string, reason: ProgrammeEnd): void {
   const p = ctx.state.gov.programmes[programme_id];
   if (!p) throw new Error(`no programme ${programme_id}`);
+  const h = p.hold === null ? undefined : ctx.ledger.findHold(p.hold); // none left once it is spent
   ctx.emit({
     type: 'gov.programme_ended@1',
     visibility: 'public',
-    data: { programme_id, reason, left: `${p.hold === null ? 0n : ctx.ledger.holdLeft(p.hold)}` } satisfies ProgrammeEnded,
-    ...(p.hold !== null && { ledger: [{ op: 'close', hold: p.hold }] }),
+    data: { programme_id, reason, left: `${h?.left ?? 0n}` } satisfies ProgrammeEnded,
+    ...(h && p.hold !== null && { ledger: [{ op: 'close', hold: p.hold }] }),
   });
 }
 

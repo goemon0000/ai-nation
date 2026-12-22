@@ -81,7 +81,7 @@ function decide(tx: OpenTx, registry: Registry, input: CommandInput): Verdict {
 
   tx.readOnly(true);
   const cost = found && shapeOk ? (found.handler.cost?.(env.payload) ?? 1) : 1;
-  if (!Number.isSafeInteger(cost) || cost < 1) throw new Error(`${env.type}: bad cost ${cost}`);
+  if (!Number.isSafeInteger(cost) || cost < 0) throw new Error(`${env.type}: bad cost ${cost}`);
   const left = quotaLeft(ctx.state, ctx.rules, input.person_id, budget);
   let used: NonNullable<HandledData['used']> = { budget, cost };
   /** What a refusal takes: 1, but never more than is left. */

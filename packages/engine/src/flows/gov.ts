@@ -165,16 +165,22 @@ const propose = defineCommand(ProposeBody, {
 
 const vote = defineCommand(VoteBody, {
   budget: 'action',
-  afterLimit: (ctx, { payload: { bill_id } }) => `gov.vote:${bill_id}:${ctx.state.gov.bills[bill_id]?.status}:${ctx.state.gov.bills[bill_id]?.round}`,
+  cost: () => 0, // so that nobody is kept from voting (authority.md §8)
   check(ctx, { person_id, payload }) {
     const bill = ctx.state.gov.bills[payload.bill_id];
     if (!inCouncil(ctx, person_id)) return refuse('FORBIDDEN', 'only the council votes');
-    if (!bill) return refuse('NOT_FOUND', `no open bill ${payload.bill_id}`);
+    if (!bill) {
+      const known = compareId(payload.bill_id as EntityId, ctx.peek('bill')) < 0;
+      return known ? refuse('DEADLINE_PASSED', 'the vote is over') : refuse('NOT_FOUND', `no bill ${payload.bill_id}`);
+    }
     if (bill.excluded.includes(person_id)) return refuse('FORBIDDEN', 'this bill is about you');
     if (bill.status === 'debate') return refuse('INVALID_STATE', 'the vote is not open yet');
     const speaks = ctx.state.gov.offices.speaker === person_id;
-    if (bill.status === 'voting') return speaks ? refuse('FORBIDDEN', 'the speaker votes only when it is a tie') : accept(bill);
-    if (!speaks) return refuse('INVALID_STATE', 'the vote is over; the speaker decides');
+    if (bill.status === 'voting') {
+      if (speaks) return refuse('FORBIDDEN', 'the speaker votes only when it is a tie');
+      return bill.votes[person_id] !== undefined ? refuse('INVALID_STATE', 'you have voted') : accept(bill);
+    }
+    if (!speaks) return refuse('DEADLINE_PASSED', 'the vote is over; the speaker decides');
     return payload.vote === 'abstain' ? refuse('RULE_VIOLATION', 'the speaker says yes or no') : accept(bill);
   },
   run(ctx, bill, { person_id, payload }) {

@@ -267,8 +267,8 @@ describe('投票', () => {
     const v = { bill_id: bil(1), vote: 'yes' };
     const s = new Hall(3).propose(1, SALES_TAX()).command(1, 'gov.vote', v).wait(36);
     s.command(MAYOR, 'gov.vote', v).command(8, 'gov.vote', v).command(1, 'gov.vote', { ...v, bill_id: bil(2) }).command(1, 'gov.vote', { ...v, vote: 'maybe' }).command(1, 'gov.vote', v);
-    s.vote(1, '-yy').wait(30).command(1, 'gov.vote', v);
-    expect(said(s, go(s))).toEqual(['ok', 'INVALID_STATE', 'FORBIDDEN', 'FORBIDDEN', 'NOT_FOUND', 'SCHEMA_INVALID', 'ok', 'ok', 'ok', 'NOT_FOUND']);
+    s.vote(1, '-yy').wait(30).command(1, 'gov.vote', v).command(1, 'gov.vote', { ...v, bill_id: bil(2) });
+    expect(said(s, go(s))).toEqual(['ok', 'INVALID_STATE', 'FORBIDDEN', 'FORBIDDEN', 'NOT_FOUND', 'SCHEMA_INVALID', 'ok', 'ok', 'ok', 'DEADLINE_PASSED', 'NOT_FOUND']);
   });
 
   it('断った投票は何も変えない', () => {
@@ -319,9 +319,11 @@ describe('投票', () => {
     expect(own(r).offices.council.map((t) => [t.person, t.until_day])).toEqual([[per(1), 90], [per(2), 60]]);
   });
 
-  it('入れ直すと、後の票が数えられる', () => {
-    const s = new Hall(5).propose(1, SALES_TAX()).wait(36).vote(1, 'nyy').vote(1, 'y').wait(30);
-    expect(closed(go(s))).toMatchObject([{ outcome: 'passed', yes: 3, no: 0 }]);
+  it('入れ直しは断り、最初の票が残る', () => {
+    const s = new Hall(5).propose(1, SALES_TAX()).wait(36).vote(1, 'nyy').vote(1, 'y').vote(1, 'n').wait(30);
+    const r = go(s);
+    expect(said(s, r)).toEqual(['ok', 'ok', 'ok', 'ok', 'INVALID_STATE', 'INVALID_STATE']);
+    expect(closed(r)).toMatchObject([{ outcome: 'rejected', yes: 2, no: 1 }]);
   });
 
   it('お金の議案は定数 5 の過半数、ほかは賛成 2 で通る', () => {
@@ -353,12 +355,22 @@ describe('投票', () => {
     expect(outcomes(go(new Hall(5).propose(1, RELEASE_LAW).wait(36).wait(30).wait(30)))).toEqual(['rejected']);
   });
 
+  it('投票は行動の数に入れない。断った投票は 1 と数える', () => {
+    const s = new Hall(5).propose(2, SALES_TAX()).propose(2, RELEASE_LAW).wait(36);
+    const used = () => go(s).rt.state.quota[per(1)]?.action ?? 0;
+    const before = used();
+    s.vote(1, 'y').vote(2, 'n');
+    expect(used()).toBe(before);
+    s.vote(1, 'y');
+    expect(used()).toBe(before + 1);
+  });
+
   it('その日の行動を使い切っても、1 つの窓に 1 回は投票できる', () => {
     const s = new Hall(5).propose(2, SALES_TAX()).propose(2, RELEASE_LAW).wait(36);
     for (let i = 0; i < rules.time.quotas.actions_per_day; i++) s.command(1, 'gov.vote', { bill_id: bil(9), vote: 'yes' });
     s.vote(1, 'y').vote(1, 'n').vote(2, 'y').wait(30).vote(1, 'n');
     const r = go(s);
-    expect(said(s, r).slice(-4)).toEqual(['ok', 'QUOTA_EXCEEDED', 'ok', 'ok']);
+    expect(said(s, r).slice(-4)).toEqual(['ok', 'INVALID_STATE', 'ok', 'ok']);
     expect(own(r).bills[bil(1)]).toMatchObject({ round: 2, votes: { [per(1)]: 'no' } });
   });
 
@@ -404,7 +416,7 @@ describe('可否同数と議長', () => {
     });
     chair(chair(s, 'abstain'), 'yes');
     const r = go(s);
-    expect(said(s, r)).toEqual(['ok', 'INVALID_STATE', 'FORBIDDEN', 'ok', 'ok', 'ok', 'INVALID_STATE', 'RULE_VIOLATION', 'ok']);
+    expect(said(s, r)).toEqual(['ok', 'INVALID_STATE', 'FORBIDDEN', 'ok', 'ok', 'ok', 'DEADLINE_PASSED', 'RULE_VIOLATION', 'ok']);
     expect(closed(r)).toMatchObject([{ outcome: 'passed', yes: 2, no: 1, speaker: { person: per(1), vote: 'yes' }, interests: { [per(1)]: [BAKERY] } }]);
     expect(own(r).bills).toEqual({});
     // 期限の予定も消えている
@@ -509,6 +521,18 @@ describe('施策と予算', () => {
     expect(programmes(go(s.advance(at(20, 23, 59))))).toHaveLength(1);
     const end = go(s.advance(at(21, 0)));
     expect([programmes(end), held(end, 'public_works'), of(end, 'gov.programme_ended')]).toEqual([[], [], [{ programme_id: law(1), reason: 'over', left: '40000' }]]);
+  });
+
+  it('予算をちょうど使い切っても、終わりの日まで続いて終わる', () => {
+    const s = new Hall(5).act('start', { amount: 400, from_day: 0, until_day: 3 });
+    s.command(MAYOR, 'job.offer', { employer: TOWN, programme_id: law(1), start_day: 1, start_minute: 540, slots: 16, days: 1, openings: 1 });
+    s.command(8, 'job.apply', { applications: [{ job_id: 'job_10001' }] }).advance(at(2, 0));
+    const r = go(s);
+    expect(said(s, r)).toEqual(['ok', 'ok']);
+    expect(of(r, 'wage.paid')).toMatchObject([{ gross: '400' }]);
+    expect([programmes(r).length, held(r, 'public_works')]).toEqual([1, []]);
+    const end = go(s.advance(at(4, 0)));
+    expect([programmes(end), of(end, 'gov.programme_ended')]).toEqual([[], [{ programme_id: law(1), reason: 'over', left: '0' }]]);
   });
 
   it('救済の積立には触れない。1 だけ足りなくても不成立で、否決には数えない', () => {
@@ -730,11 +754,10 @@ describe('壊れた状態を見つける', () => {
     ['町議でない人の票', (g) => (g.bills[bil(1)].votes[per(9)] = 'yes'), `gov: ${per(9)} has no vote on ${bil(1)}`],
     ['除斥された人の票', (g) => (g.bills[bil(1)].excluded = [per(2)]), `gov: ${per(2)} has no vote on ${bil(1)}`],
     ['審議中の票', (g) => (g.bills[bil(3)].votes[per(2)] = 'yes'), `gov: votes on ${bil(3)} before it was opened`],
-    ['予約の無い予算', (g) => (g.programmes[law(1)].hold = 'hld_990001'), `gov: ${law(1)} has no money on hold`],
-    ['ほかの用途の予約', (g) => (g.programmes[law(1)].hold = g.town.newcomer_hold), `gov: ${law(1)} has no money on hold`],
-    ['用途だけが違う予約', (g, s) => (s.ledger.holds[g.programmes[law(1)].hold].purpose = 'newcomer_fund'), `gov: ${law(1)} has no money on hold`],
-    ['ほかの口座の予約', (g, s) => (s.ledger.holds[g.programmes[law(1)].hold].acc = 'acc_990001'), `gov: ${law(1)} has no money on hold`],
-    ['ほかの施策の予約', (g, s) => (s.ledger.holds[g.programmes[law(1)].hold].ref = law(2)), `gov: ${law(1)} has no money on hold`],
+    ['ほかの用途の予約', (g) => (g.programmes[law(1)].hold = g.town.newcomer_hold), `gov: the money of ${law(1)} is on hold for something else`],
+    ['用途だけが違う予約', (g, s) => (s.ledger.holds[g.programmes[law(1)].hold].purpose = 'newcomer_fund'), `gov: the money of ${law(1)} is on hold for something else`],
+    ['ほかの口座の予約', (g, s) => (s.ledger.holds[g.programmes[law(1)].hold].acc = 'acc_990001'), `gov: the money of ${law(1)} is on hold for something else`],
+    ['ほかの施策の予約', (g, s) => (s.ledger.holds[g.programmes[law(1)].hold].ref = law(2)), `gov: the money of ${law(1)} is on hold for something else`],
   ])('%s', (_, edit, message) => {
     expect(broken(() => {})).toEqual([]);
     expect(broken(edit)).toEqual([message]);

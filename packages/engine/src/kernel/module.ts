@@ -120,7 +120,7 @@ export interface CommandOutcome {
 export interface CommandHandler<P = any, C = any> {
   readonly payload: TSchema;
   readonly budget: 'action' | 'speech';
-  /** Number of operations in the command; default 1. */
+  /** Number of operations in the command; default 1. 0 = free (a refusal still takes 1 while there is any). */
   cost?(payload: P): number;
   /** Key of something that is accepted once even after the limit (time.md §6), or null. */
   afterLimit?(ctx: ReadCtx, cmd: Command<P>): string | null;
