@@ -31,7 +31,7 @@ const bakery: StateModule<'orgs'> = {
   appliers: {
     'test.org@1': (own, e) => {
       const id = e.data.id as string;
-      own.orgs[id] = { id, acc: e.data.acc, kind: e.data.kind } as Org;
+      own.orgs[id] = { id, acc: e.data.acc, kind: e.data.kind, manager: null, shares: {} as Org['shares'] } as Org;
     },
   },
   derive: () => null,

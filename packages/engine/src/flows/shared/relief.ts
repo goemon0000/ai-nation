@@ -4,8 +4,10 @@ import { amtToQty, NAT } from '@ai-nation/ledger';
 import { assessRelief, bakeryWheatTarget, planRelief, reliefReserve, splitTownFunds, wheatReleaseQty, type ReliefPlan, type TownFunds } from '@ai-nation/rules';
 import type { Ctx, ReadCtx } from '../../kernel/module.ts';
 import type { Town } from '../../kernel/slices/gov.ts';
+import type { RationSource } from '../../kernel/slices/relief.ts';
 import { refPrice, setRelease } from '../../state/market.ts';
 import { grantRation, reliefCount } from '../../state/relief.ts';
+import { holdingsOf, type Worths } from './holdings.ts';
 
 /** Money of the town that is not on hold: what only relief may use, and the rest. */
 export function townFunds(ctx: ReadCtx, town: Readonly<Town>): TownFunds {
@@ -56,12 +58,25 @@ export function planFor(ctx: ReadCtx, town: Readonly<Town>, persons: readonly st
   );
 }
 
+/**
+ * Bread for somebody with shares is an advance (economy §4.1): what it cost the town, or the base price
+ * out of its stock. Never more in all than the shares are worth now.
+ */
+function advanceFor(ctx: ReadCtx, person: string, source: RationSource, worth: Worths): bigint {
+  const { prices, relief } = ctx.rules.economy;
+  const cost = (source === 'emergency_import' ? prices.cap.bread : prices.base.bread) * BigInt(relief.bread_per_person_day);
+  const room = holdingsOf(ctx, person, worth) - (ctx.state.relief.advances[person] ?? 0n);
+  if (room <= 0n) return 0n;
+  return cost < room ? cost : room;
+}
+
 /** Keeps the bread of a plan for its people. */
 export function allocate(ctx: Ctx, plan: ReliefPlan): void {
   const seller = ctx.state.market.merchant?.acc;
+  const worth: Worths = new Map();
   for (const { person_id, source } of plan.allocated) {
     const buy = source === 'emergency_import' && seller !== undefined ? { seller, payer: 'town' as const } : undefined;
-    if (!grantRation(ctx, person_id, source, buy)) throw new Error(`the bread planned for ${person_id} is not there`);
+    if (!grantRation(ctx, person_id, source, buy, advanceFor(ctx, person_id, source, worth))) throw new Error(`the bread planned for ${person_id} is not there`);
   }
 }
 

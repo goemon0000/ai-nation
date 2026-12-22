@@ -22,9 +22,11 @@ const gov = holder('gov', 'test.gov@1', (own, d) => {
   own.values = { ...own.values, income_tax_bp: d.tax, minimum_hourly_wage: d.minimum === null ? null : BigInt(d.minimum) };
   if (d.programme) own.programmes[d.programme.id] = { ...d.programme, body: { ...d.programme.body, hourly_wage: BigInt(d.programme.body.hourly_wage) } };
 });
-const orgs = holder('orgs', 'test.org@1', (own, d) => {
-  own.orgs[d.id] = { ...d, manager_pay_cap: d.cap === null ? null : BigInt(d.cap) };
+const orgsHolder = holder('orgs', 'test.org@1', (own, d) => {
+  own.orgs[d.id] = { ...d, manager_pay_cap: d.cap === null ? null : BigInt(d.cap), approvals: [], shares: {}, manager_seen_ms: 0 };
 });
+const noteSeen = (own: any, e: any): void => void (own.orgs[e.data.org_id].manager_seen_ms = e.data.uptime_ms);
+const orgs: StateModule = { ...orgsHolder, appliers: { ...orgsHolder.appliers, 'org.manager_seen@1': noteSeen } } as any;
 const relief = holder('relief', 'test.relief@1', (own, d) => {
   // 自分で買った人（`bought`）は、取り置きはあっても救済の対象ではない
   own.today = { day: d.day, eligible: d.who, kept: Object.fromEntries((d.bought ?? []).map((p: string) => [p, {}])), short: {} };

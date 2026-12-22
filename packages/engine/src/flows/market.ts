@@ -1,5 +1,5 @@
 // Orders for goods, the auctions of every hour, and the peddler (time.md §4, economy §6 and §7).
-import { batchId, calendarOf, MINUTES_PER_DAY, tiebreakKey, toGameTime } from '@ai-nation/core';
+import { batchId, calendarOf, EntityIdString, MINUTES_PER_DAY, mulQty, tiebreakKey, toGameTime } from '@ai-nation/core';
 import { amtToQty, NAT } from '@ai-nation/ledger';
 import {
   runAuction,
@@ -11,7 +11,7 @@ import {
   type LotKey,
 } from '@ai-nation/rules';
 import { Type } from '@sinclair/typebox';
-import { accept, defineCommand, refuse, type Checked, type CommandOutcome, type Ctx, type Flow, type ReadCtx } from '../kernel/module.ts';
+import { accept, defineCommand, refuse, type Checked, type Command, type CommandOutcome, type Ctx, type Flow, type ReadCtx } from '../kernel/module.ts';
 import type { Order, OrderMarket } from '../kernel/slices/market.ts';
 import {
   applyChanges,
@@ -25,7 +25,10 @@ import {
   serveOrder,
   type AuctionName,
 } from '../state/market.ts';
+import { managerSeen, tellOfManagerTrades } from '../state/orgs.ts';
+import { recordActual } from '../state/plans.ts';
 import { grantRation, recordBreadSold, recordUnfilled } from '../state/relief.ts';
+import { actFor, type Acting } from './shared/authority.ts';
 import { importLeft, townFunds } from './shared/relief.ts';
 import { stores } from './shared/stores.ts';
 
@@ -51,6 +54,21 @@ const forAuction = (o: Order, actor: string = o.owner): AuctionOrder => ({
   accept_no: o.accept_no,
 });
 
+/** The fills go through, count for the plans that the orders come from, and show who traded beside its own business. */
+function settle(ctx: Ctx, batch: Parameters<typeof clearBatch>[1]): void {
+  clearBatch(ctx, batch);
+  const { price, fills, orders } = batch;
+  if (price === null) return;
+  const byId = new Map(orders.map((o) => [o.id, o]));
+  const traders = new Set<string>();
+  for (const { order_id, qty } of fills) {
+    const { owner, origin } = byId.get(order_id) as (typeof orders)[number];
+    traders.add(owner);
+    recordActual(ctx, origin, qty, mulQty(price, qty));
+  }
+  tellOfManagerTrades(ctx, batch.market, traders);
+}
+
 function auction(ctx: Ctx, market: OrderMarket): void {
   const orders = takingPart(ctx, market);
   const merchant = ctx.state.market.merchant;
@@ -60,7 +78,7 @@ function auction(ctx: Ctx, market: OrderMarket): void {
     lastPrice(ctx, market),
     lotKey(ctx, market),
   );
-  clearBatch(ctx, { ...result, market, orders });
+  settle(ctx, { ...result, market, orders });
   if (market !== 'bread') return;
   const sold = new Set(result.fills.map((f) => f.order_id));
   recordBreadSold(
@@ -82,7 +100,7 @@ function releaseWheat(ctx: Ctx): void {
     refPrice(ctx, 'wheat'),
     lotKey(ctx, 'wheat_release'),
   );
-  clearBatch(ctx, {
+  settle(ctx, {
     market: 'wheat_release',
     price: result.volume > 0 ? result.price : null,
     volume: result.volume,
@@ -111,7 +129,7 @@ export function buyBackWheat(ctx: Ctx, terms: BuybackTerms): void {
   const { town_acc, ...town } = terms;
   const orders = takingPart(ctx, 'wheat').filter((o) => o.side === 'sell');
   const result = runWheatBuyback(orders.map((o) => forAuction(o)), town, ctx.rules.economy, lotKey(ctx, 'wheat_buyback'));
-  clearBatch(ctx, {
+  settle(ctx, {
     market: 'wheat_buyback',
     price: result.volume > 0 ? result.price : null,
     volume: result.volume,
@@ -179,6 +197,7 @@ function sellInEmergency(ctx: Ctx): void {
       throw new Error(`the bread sold to ${person_id} is not there`);
     }
     serveOrder(ctx, order, result.price);
+    recordActual(ctx, order.origin, 1, result.price);
     recordUnfilled(ctx, person_id); // imports must not hide that the bakeries need more wheat
   }
 }
@@ -189,11 +208,14 @@ const Price = Type.String({ pattern: '^[1-9][0-9]{0,17}$', description: 'price o
 const Qty = Type.Integer({ minimum: 1, maximum: 1_000_000 });
 const OrderId = Type.String({ pattern: '^ord_[1-9][0-9]{0,14}$' });
 const strict = { additionalProperties: false };
+/** Default: the person. A business only by its manager. */
+const Owner = Type.Optional(EntityIdString);
 /** More than the acts by hand of all markets never pass. */
 const several = { minItems: 1, maxItems: 6 };
 
 const Place = Type.Object(
   {
+    owner: Owner,
     orders: Type.Array(
       Type.Object(
         {
@@ -211,16 +233,10 @@ const Place = Type.Object(
   strict,
 );
 const Replace = Type.Object(
-  { orders: Type.Array(Type.Object({ order_id: OrderId, price: Price, qty: Qty }, strict), several) },
+  { owner: Owner, orders: Type.Array(Type.Object({ order_id: OrderId, price: Price, qty: Qty }, strict), several) },
   strict,
 );
-const Cancel = Type.Object({ order_ids: Type.Array(OrderId, several) }, strict);
-
-function accountOf(ctx: ReadCtx, person: string): string {
-  const p = ctx.state.people.persons[person];
-  if (!p) throw new Error(`no person ${person}`);
-  return p.acc;
-}
+const Cancel = Type.Object({ owner: Owner, order_ids: Type.Array(OrderId, several) }, strict);
 
 /** Midnight after `days` days, counted from the day of the first auction the order can reach. */
 function expiry(ctx: ReadCtx, days: number): number {
@@ -229,24 +245,37 @@ function expiry(ctx: ReadCtx, days: number): number {
   return Math.min(first, last) * MINUTES_PER_DAY;
 }
 
-/** Tries every operation in turn on one draft: all of them pass, or none. */
-function tryAll<T>(ctx: ReadCtx, items: readonly T[], one: (draft: MarketDraft, item: T) => Checked<unknown>): Checked<MarketDraft> {
-  const draft = new MarketDraft(ctx);
-  for (const item of items) {
-    const tried = one(draft, item);
-    if (!tried.ok) return tried;
-  }
-  return accept(draft);
+interface Tried {
+  draft: MarketDraft;
+  acting: Acting;
 }
 
-function outcome(ctx: Ctx, draft: MarketDraft, markets: readonly OrderMarket[]): CommandOutcome {
+/** Tries every operation in turn on one draft: all of them pass, or none. */
+function tryAll<T>(
+  ctx: ReadCtx,
+  cmd: Command<{ owner?: string }>,
+  items: readonly T[],
+  one: (draft: MarketDraft, item: T, acting: Acting) => Checked<unknown>,
+): Checked<Tried> {
+  const acting = actFor(ctx, cmd.person_id, cmd.payload.owner);
+  if (!acting.ok) return acting;
+  const draft = new MarketDraft(ctx);
+  for (const item of items) {
+    const tried = one(draft, item, acting.value);
+    if (!tried.ok) return tried;
+  }
+  return accept({ draft, acting: acting.value });
+}
+
+function outcome(ctx: Ctx, { draft, acting }: Tried, markets: readonly OrderMarket[]): CommandOutcome {
   const holds = draft.events
     .flatMap((e) => e.ledger ?? [])
     .flatMap((op) => {
       if (op.op !== 'hold') return [];
       return [op.asset === NAT ? { account: op.acc, money: op.amt } : { account: op.acc, item: op.asset, qty: amtToQty(BigInt(op.amt)) }];
     });
-  draft.commit(ctx);
+  draft.commit(ctx, acting.manager);
+  managerSeen(ctx, acting.owner);
   // One ID fits only when everything goes into the same auction.
   const [market, ...others] = new Set(markets);
   const window = market !== undefined && others.length === 0 ? { window_id: batchId(market, nextAuction(ctx.now)) } : {};
@@ -285,12 +314,11 @@ export const marketFlow: Flow = {
       cost: (p) => p.orders.length,
       check: (ctx, cmd) => {
         const max = ctx.rules.time.market.order_max_days;
-        const acc = accountOf(ctx, cmd.person_id);
-        return tryAll(ctx, cmd.payload.orders, (draft, o) => {
+        return tryAll(ctx, cmd, cmd.payload.orders, (draft, o, { owner, acc }) => {
           const days = o.days ?? 1;
           if (days > max) return refuse('RULE_VIOLATION', `an order is good for ${max} days at most`, { rule: 'market.max_days' });
           return draft.place({
-            owner: cmd.person_id,
+            owner,
             acc,
             market: o.market,
             side: o.side,
@@ -303,31 +331,31 @@ export const marketFlow: Flow = {
           });
         });
       },
-      run: (ctx, draft, cmd) => outcome(ctx, draft, cmd.payload.orders.map((o) => o.market)),
+      run: (ctx, tried, cmd) => outcome(ctx, tried, cmd.payload.orders.map((o) => o.market)),
     }),
     'market.replace': defineCommand(Replace, {
       budget: 'action',
       cost: (p) => p.orders.length,
       check: (ctx, cmd) =>
-        tryAll(ctx, cmd.payload.orders, (draft, o) =>
+        tryAll(ctx, cmd, cmd.payload.orders, (draft, o, { owner }) =>
           draft.change({
             order_id: o.order_id,
-            owner: cmd.person_id,
+            owner,
             to: { limit: BigInt(o.price), qty: o.qty },
             accept_no: cmd.input_no,
             by: 'hand',
           }),
         ),
-      run: (ctx, draft, cmd) => outcome(ctx, draft, marketsOf(ctx, cmd.payload.orders.map((o) => o.order_id))),
+      run: (ctx, tried, cmd) => outcome(ctx, tried, marketsOf(ctx, cmd.payload.orders.map((o) => o.order_id))),
     }),
     'market.cancel': defineCommand(Cancel, {
       budget: 'action',
       cost: (p) => p.order_ids.length,
       check: (ctx, cmd) =>
-        tryAll(ctx, cmd.payload.order_ids, (draft, id) =>
-          draft.change({ order_id: id, owner: cmd.person_id, to: null, accept_no: cmd.input_no, by: 'hand' }),
+        tryAll(ctx, cmd, cmd.payload.order_ids, (draft, id, { owner }) =>
+          draft.change({ order_id: id, owner, to: null, accept_no: cmd.input_no, by: 'hand' }),
         ),
-      run: (ctx, draft, cmd) => outcome(ctx, draft, marketsOf(ctx, cmd.payload.order_ids)),
+      run: (ctx, tried, cmd) => outcome(ctx, tried, marketsOf(ctx, cmd.payload.order_ids)),
     }),
   },
 };

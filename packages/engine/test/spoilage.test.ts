@@ -23,7 +23,7 @@ const orgs: StateModule<'orgs'> = {
   appliers: {
     'test.org@1': (own, e) => {
       const { id, acc: a } = e.data as { id: string; acc: string };
-      own.orgs[id] = { id, acc: a, kind: 'bakery' } as unknown as Org;
+      own.orgs[id] = { id, acc: a, kind: 'bakery', manager: null, shares: {} } as unknown as Org;
     },
   },
   derive: () => null,

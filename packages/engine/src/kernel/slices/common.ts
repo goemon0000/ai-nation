@@ -15,5 +15,11 @@ export interface Origin {
 const STEP = /^[a-z_]+(:[a-z_]+)?$/;
 export const isStepName = (step: string): boolean => STEP.test(step);
 
+/** Who may see what belongs to a person, a business or the town. */
+export function scopeOf(owner: string): string {
+  if (owner.startsWith('per_')) return `self:${owner}`;
+  return owner.startsWith('org_') ? `org:${owner}` : `gov:${owner}`;
+}
+
 /** What a manual act and an act of the plan or the substitute plan have in common. */
 export type By = 'hand' | 'plan' | 'substitute';

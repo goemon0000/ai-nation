@@ -1,5 +1,5 @@
 // 救済と、パンと小麦の特別な市場（経済 §4.1）。町・パン屋・行商人のいる小さい世界で、日の流れを通して見る。
-import { batchId, compareId, tiebreakKey } from '@ai-nation/core';
+import { batchId, compareId, decodeState, encodeState, tiebreakKey } from '@ai-nation/core';
 import { EXT, type LedgerOp } from '@ai-nation/ledger';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';
@@ -10,8 +10,9 @@ import { foundTown } from '../src/state/gov.ts';
 import { land, leaseParcel } from '../src/state/land.ts';
 import { openPeddler, placeOrder } from '../src/state/market.ts';
 import { endowOrg, foundOrg } from '../src/state/orgs.ts';
+import { labor } from '../src/state/labor.ts';
 import { changeHunger, people } from '../src/state/people.ts';
-import { recordTransfer } from '../src/state/relief.ts';
+import { recordTransfer, repayAdvance } from '../src/state/relief.ts';
 import { acc, at, crashEverywhere, DAY, economyHash, options, per, replayOnly, rules, run, Script, townBody, type PersonInput } from './harness.ts';
 
 const post = (ctx: Ctx, asset: string, from: string, to: string, qty: number): void => {
@@ -31,6 +32,9 @@ const DOES: Record<string, (ctx: Ctx, ...args: any[]) => unknown> = {
   transfer: (ctx, person, value) => recordTransfer(ctx, person, BigInt(value)),
   hunger: (ctx, person, value) => changeHunger(ctx, [[person, value]]),
   order: (ctx, o) => placeOrder(ctx, { by: 'plan', origin: null, accept_no: 1, ...o, limit: BigInt(o.limit) }),
+  repay: (ctx, person, from, most) => repayAdvance(ctx, person, from, BigInt(most)),
+  /** 事業体が払えなかった賃金。 */
+  owe: (ctx, employer, amount) => ctx.emit({ type: 'test.owed@1', visibility: 'admin', data: { employer, amount } }),
   harvest: (ctx, day) => ctx.emit({ type: 'test.harvest@1', visibility: 'admin', data: { day } }),
 };
 const tester: Flow = {
@@ -55,6 +59,10 @@ interface World {
   wheat?: number;
   bread?: number;
   bakery?: Record<string, number>;
+  /** 製パンの持分。書かなければ per(1) が全部。 */
+  shares?: Record<string, number>;
+  /** もう 1 つの事業体（採石）の在庫。持分は製パンと同じ。 */
+  quarry?: Record<string, number>;
   /** 区画の持ち主。 */
   parcels?: (string | null)[];
   peddler?: number;
@@ -70,7 +78,15 @@ function worldOf(w: World) {
       ...land,
       appliers: { ...land.appliers, 'test.harvest@1': (own: any, e: any) => void (own.last_harvest_day = e.data.day) },
     },
-    ...parts.modules.filter((m) => m !== people && m !== land),
+    {
+      ...labor,
+      appliers: {
+        ...labor.appliers,
+        'test.owed@1': (own: any, e: any) =>
+          void (own.unpaid['ctr_990001:0'] = { contract_id: 'ctr_990001', person: per(1), employer: e.data.employer, day: 0, amount: BigInt(e.data.amount) }),
+      },
+    },
+    ...parts.modules.filter((m) => m !== people && m !== land && m !== labor),
   ];
   return options({
     registry: buildRegistry({
@@ -84,10 +100,12 @@ function worldOf(w: World) {
         foundTown(ctx, { name: 'Testville', nat: BigInt(w.nat ?? 0), fund: BigInt(w.fund ?? 0), wheat_kg: w.wheat ?? 0 });
         post(ctx, 'bread:0', EXT.produce, at, w.bread ?? 0);
         const bakery = foundOrg(ctx, 'bakery', 'Bakery');
-        const goods = Object.entries(w.bakery ?? {}).map(([asset, n]) => ({ asset, amount: `${n}` }));
-        endowOrg(ctx, bakery, { nat: '0', goods, shares: { [per(1)]: 1 } });
+        const shares = w.shares ?? { [per(1)]: 1 };
+        const goodsOf = (stock: Record<string, number> = {}) => Object.entries(stock).map(([asset, n]) => ({ asset, amount: `${n}` }));
+        endowOrg(ctx, bakery, { nat: '0', goods: goodsOf(w.bakery), shares });
         for (const holder of w.parcels ?? []) leaseParcel(ctx, null, holder);
         if (w.peddler !== 0) openPeddler(ctx, BigInt(w.peddler ?? 10_000));
+        if (w.quarry) endowOrg(ctx, foundOrg(ctx, 'quarry', 'Quarry'), { nat: '0', goods: goodsOf(w.quarry), shares });
       },
     }),
     rules: {
@@ -258,6 +276,138 @@ describe('what the town gives', () => {
     expect(r.got().map(([, id]) => id)).toEqual(drawn.slice(0, 2));
     // ID の順とは違う場面であること
     expect([...drawn.slice(0, 2)].sort(compareId)).not.toEqual(ids.slice(0, 2));
+  });
+});
+
+describe('bread for who owns a part of a business', () => {
+  // per(1) は製パンの持分を全部持つ。per(2) は何も持たない
+  const two = [P(0), P(0)];
+  const town = (bakery: Record<string, number>, more: Partial<World> = {}) => new Days({ people: two, nat: 10_000, bakery, ...more });
+  const lent = (d: Days) => d.run().relief.advances;
+
+  it('is an advance: what the import cost, or the base price out of the stock', () => {
+    const bought = town({ wheat: 10 }).advance(30);
+    const r = bought.run();
+    expect(r.got()).toHaveLength(2);
+    expect(r.relief.advances).toEqual({ [per(1)]: 300n });
+    expect(r.of('relief.allocated').map((e) => [e.person_id, e.advance]).sort()).toEqual([[per(1), '300'], [per(2), '0']]);
+    expect(lent(town({ wheat: 10 }, { bread: 2 }).advance(30))).toEqual({ [per(1)]: 200n });
+    replayOnly(r, bought.opt);
+  });
+
+  it('is never more than the shares are worth: money and stock at the base price, less the wages owed', () => {
+    // 救済は日の初めに決まる。1 日目は何も持たず、その日のうちに渡した物を 2 日目の救済で見る
+    const worth = (...steps: [string, ...unknown[]][]) => lent(town({}).advance(5).do(...steps).advance(at(1, 0, 30)))[per(1)] ?? 0n;
+    const money = (d: number): [string, ...unknown[]] => ['post', 'NAT', acc(3), acc(5), d];
+    const good = (asset: string): [string, ...unknown[]] => ['post', asset, EXT.produce, acc(5), 1];
+    expect([worth(), worth(good('wheat')), worth(good('bread:0')), worth(good('material'))]).toEqual([0n, 150n, 200n, 250n]);
+    expect(worth(money(120))).toBe(120n);
+    // 予約した分も数える
+    expect(worth(money(120), ['hold', acc(5), 'NAT', 100])).toBe(120n);
+    expect(worth(good('wheat'), ['owe', 'org_10001', 40])).toBe(110n);
+    expect(worth(good('wheat'), ['owe', 'org_10001', 150])).toBe(0n);
+    expect(worth(good('wheat'), ['owe', 'org_990001', 40])).toBe(150n);
+  });
+
+  it('adds up from day to day, up to that worth', () => {
+    const d = town({ wheat: 3 });
+    const days = [0, 1, 2].map((day) => lent(d.advance(at(day, 0, 30))));
+    expect(days).toEqual([300n, 450n, 450n].map((owed) => ({ [per(1)]: owed })));
+  });
+
+  it('stays owed when the shares lose their worth', () => {
+    const d = town({ wheat: 3 }).advance(30).do(['post', 'wheat', acc(5), EXT.consume, 3]).advance(at(1, 0, 30));
+    expect(lent(d)).toEqual({ [per(1)]: 300n });
+    expect(d.run().got()).toHaveLength(4);
+  });
+
+  it('looks at the part that each person has, in all businesses together', () => {
+    // 小麦 1 kg は 150、石材 1 個は 250（基準の価格）
+    const both = (shares: Record<string, number>, quarry?: Record<string, number>) => lent(town({ wheat: 1 }, { shares, ...(quarry && { quarry }) }).advance(30));
+    expect(both({ [per(1)]: 2, [per(2)]: 1 })).toEqual({ [per(1)]: 100n, [per(2)]: 50n });
+    expect(both({ [per(1)]: 4, [per(2)]: 1 }, { material: 1 })).toEqual({ [per(1)]: 300n, [per(2)]: 80n });
+  });
+
+  it('is paid back to the town out of a payout, and no more than is owed', () => {
+    const d = town({ wheat: 10 }).advance(30);
+    const before = d.run();
+    const pay = (...steps: [string, ...unknown[]][]) => {
+      const more = town({ wheat: 10 }).advance(30);
+      const r = more.do(...steps).run();
+      return [r.relief.advances[per(1)] ?? 0n, r.has(d.town) - before.has(d.town), r.has(acc(3)) - before.has(acc(3))];
+    };
+    expect(pay(['repay', per(1), acc(3), 100])).toEqual([200n, 100, -100]);
+    expect(pay(['repay', per(1), acc(3), 100], ['repay', per(1), acc(3), 500])).toEqual([0n, 300, -300]);
+    expect(pay(['repay', per(2), acc(3), 100], ['repay', per(1), acc(3), 0])).toEqual([300n, 0, 0]);
+    // 返した事は本人に見える
+    const events = d.do(['repay', per(1), acc(3), 100]).run().events.filter((e) => e.type === 'relief.advance_repaid@1');
+    expect(events.map((e) => e.visibility)).toEqual([`self:${per(1)}`]);
+  });
+
+  it('is found when the record is broken', () => {
+    const { rt } = town({ wheat: 10 }).advance(30).run();
+    const broken = (id: string, value: bigint): string[] => {
+      const state = decodeState(encodeState(rt.state)) as any;
+      state.relief.advances = { [id]: value };
+      return brokenInvariants({ ...rt, state } as typeof rt);
+    };
+    expect(broken(per(1), 1n)).toEqual([]);
+    expect(broken(per(1), 0n)).toEqual([`relief: ${per(1)} owes the town 0`]);
+    expect(broken('per_990001', 5n)).toEqual(['relief: per_990001 owes the town 5']);
+  });
+});
+
+describe('what counts for a plan', () => {
+  const order = (owner: string, account: string, side: 'buy' | 'sell', market: string, limit: number, qty: number, planned = true, day = 0): [string, ...unknown[]] => [
+    'order',
+    { owner, acc: account, market, side, limit, qty, expires_at: at(30, 0), origin: planned ? { owner, step: `${side}:${market}`, day } : null },
+  ];
+
+  it('both sides of a trade, on the day the order was planned for', () => {
+    const d = new Days({ people: [P(1000), P(0, { bread: 3 }), P(1000)] }).advance(5);
+    d.do(order(per(1), acc(1), 'buy', 'bread', 250, 2), order(per(2), acc(2), 'sell', 'bread', 200, 3), order(per(3), acc(3), 'buy', 'bread', 250, 1, false));
+    const r = d.advance(60).run();
+    const [spent, earned] = [1000 - r.has(acc(1)), r.has(acc(2))];
+    expect(spent).toBeGreaterThanOrEqual(400);
+    // per(3) は手で出した注文なので数えない
+    expect(r.state.plans.actual).toEqual({
+      [per(1)]: { 'buy:bread': { 0: { qty: 2, amt: BigInt(spent) } } },
+      [per(2)]: { 'sell:bread': { 0: { qty: 3, amt: BigInt(earned) } } },
+    });
+    const events = r.events.filter((e) => e.type === 'plan.actual_recorded@1');
+    expect(events.map((e) => e.visibility).sort()).toEqual([`self:${per(1)}`, `self:${per(2)}`]);
+  });
+
+  it('adds up within a day, and keeps the days apart', () => {
+    const d = new Days({ people: [P(2000), P(0, { bread: 3 })] }).advance(5);
+    d.do(order(per(1), acc(1), 'buy', 'bread', 200, 1), order(per(1), acc(1), 'buy', 'bread', 200, 2)).sell(2, 200, 3);
+    d.advance(at(1, 0, 5)).do(['post', 'bread:1', EXT.produce, acc(2), 1], order(per(1), acc(1), 'buy', 'bread', 200, 1, true, 1)).sell(2, 200, 1);
+    expect(d.advance(at(1, 1)).run().state.plans.actual).toEqual({
+      [per(1)]: { 'buy:bread': { 0: { qty: 3, amt: 600n }, 1: { qty: 1, amt: 200n } } },
+    });
+  });
+
+  it('bread from the emergency sale, at its price', () => {
+    const d = new Days({ people: [P(1000), P(1000)] }).advance(5);
+    const r = d.do(order(per(1), acc(1), 'buy', 'bread', 350, 1)).buy(2, 350).advance(60).run();
+    expect(r.got()).toHaveLength(2);
+    expect(r.state.plans.actual).toEqual({ [per(1)]: { 'buy:bread': { 0: { qty: 1, amt: 300n } } } });
+  });
+
+  it('wheat that the town sells to a bakery', () => {
+    const d = new Days({ people: [P(0), P(0)], bread: 2, wheat: 300 }).advance(5);
+    const bakery = 'org_10001';
+    const r = d.give(d.bakery, 1000).do(order(bakery, d.bakery, 'buy', 'wheat', 200, 2)).advance(at(1, 12)).run();
+    // 町から買った小麦は、パンにしか使えない
+    expect(r.has(d.bakery, 'wheat:bake')).toBe(2);
+    expect(r.state.plans.actual).toEqual({ [bakery]: { 'buy:wheat': { 0: { qty: 2, amt: BigInt(1000 - r.has(d.bakery)) } } } });
+    expect(r.events.filter((e) => e.type === 'plan.actual_recorded@1').map((e) => e.visibility)).toEqual([`org:${bakery}`]);
+  });
+
+  it('wheat that the town buys after the harvest', () => {
+    const d = new Days({ people: [P(1000, { wheat: 300 })], nat: 100_000, wheat: 250 }).advance(at(29, 20, 30));
+    const r = d.do(['harvest', 29], order(per(1), acc(1), 'sell', 'wheat', 150, 140, true, 29)).advance(at(29, 21, 30)).run();
+    expect(r.state.plans.actual).toEqual({ [per(1)]: { 'sell:wheat': { 29: { qty: 50, amt: 7500n } } } });
   });
 });
 

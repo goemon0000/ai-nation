@@ -92,8 +92,11 @@ export interface PlansSlice {
   /** Person or business -> plan. */
   seats: Record<string, PlanSeat>;
   tasks: Record<string, Task>;
-  /** Owner -> step -> done today (engine.md §2.2). Cleared by `plan.open`. */
-  actual: Record<string, Record<string, Actual>>;
+  /**
+   * Owner -> step -> day the amount counts for -> done (engine.md §2.2). `plan.open` moves the days
+   * before today into `past7`: a shift over midnight still counts for the day it began.
+   */
+  actual: Record<string, Record<string, Record<string, Actual>>>;
   /** Owner -> step -> day -> amounts, for the 7 days before today. Only days on which the step was to do something. */
   past7: Record<string, Record<string, Record<string, DayOfStep>>>;
 }

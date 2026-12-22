@@ -23,7 +23,10 @@ interface Allocated {
   relief: boolean;
   /** What went out of the town for it. */
   price: string;
+  /** What the person owes the town for it, out of the next payout. */
+  advance: string;
 }
+interface AdvanceRepaid { person_id: string; value: string }
 interface Shortfall { person_id: string; day: number; reasons: ReliefShortReason[] }
 interface Consumed { person_id: string; day: number }
 interface Returned { day: number; persons: string[] }
@@ -54,13 +57,21 @@ export const relief: StateModule<'relief'> = {
       own.rations = { day, imported: 0, got: {} };
     },
     'relief.allocated@1': (own, event) => {
-      const { person_id, day, source, hold_id, relief: free } = data<Allocated>(event);
+      const { person_id, day, source, hold_id, relief: free, advance } = data<Allocated>(event);
       const today = dayOf(own, day);
       today.kept[person_id] = { source, hold: hold_id };
       delete today.short[person_id];
       if (free) addEligible(today, person_id);
       own.rations.got[person_id] = source;
       if (source === 'emergency_import') own.rations.imported += 1;
+      if (advance !== '0') own.advances[person_id] = (own.advances[person_id] ?? 0n) + BigInt(advance);
+    },
+    'relief.advance_repaid@1': (own, event) => {
+      const { person_id, value } = data<AdvanceRepaid>(event);
+      const left = (own.advances[person_id] ?? 0n) - BigInt(value);
+      if (left < 0n) throw new Error(`${person_id} gives back more than the town advanced`);
+      if (left === 0n) delete own.advances[person_id];
+      else own.advances[person_id] = left;
     },
     'relief.shortfall@1': (own, event) => {
       const { person_id, day, reasons } = data<Shortfall>(event);
@@ -111,7 +122,7 @@ export const relief: StateModule<'relief'> = {
   derive: () => null,
   invariants: (state) => {
     const out: string[] = [];
-    const { today, yesterday, recent, rations, transfers } = state.relief;
+    const { today, yesterday, recent, rations, transfers, advances } = state.relief;
     const { holds, accounts } = state.ledger;
     const persons = state.people.persons;
     const now = toGameTime(state.progress.now).day;
@@ -159,6 +170,9 @@ export const relief: StateModule<'relief'> = {
       if (!persons[id]) out.push(`relief: transfers of ${id}`);
       if (list.length === 0 || list.length > MAX_TRANSFER_DAYS) out.push(`relief: ${id} has transfers on ${list.length} days`);
       if (list.some(([day, value]) => Number(day) > now || value <= 0n)) out.push(`relief: ${id} has a bad transfer`);
+    }
+    for (const [id, value] of Object.entries(advances)) {
+      if (!persons[id] || value <= 0n) out.push(`relief: ${id} owes the town ${value}`);
     }
     return out;
   },
@@ -208,9 +222,10 @@ function payFor(ctx: ReadCtx, acc: string, price: bigint, buy: Purchase): Ledger
 /**
  * Keep the bread of today for a person. The only place that looks at "one piece per person and day"
  * and at what is left of the emergency imports. False, and nothing changes: the person has had
- * bread today, or stock, imports or money do not suffice.
+ * bread today, or stock, imports or money do not suffice. `advance`: what the person gives back
+ * later, out of a payout.
  */
-export function grantRation(ctx: Ctx, person_id: string, source: RationSource, buy?: Purchase): boolean {
+export function grantRation(ctx: Ctx, person_id: string, source: RationSource, buy?: Purchase, advance = 0n): boolean {
   const { economy } = ctx.rules;
   const { rations } = ctx.state.relief;
   const day = today(ctx);
@@ -245,7 +260,7 @@ export function grantRation(ctx: Ctx, person_id: string, source: RationSource, b
   ctx.emit({
     type: 'relief.allocated@1',
     visibility: self(person_id),
-    data: { person_id, day, source, hold_id, relief: !bySelf, price: `${price}` } satisfies Allocated,
+    data: { person_id, day, source, hold_id, relief: !bySelf, price: `${price}`, advance: `${advance}` } satisfies Allocated,
     alloc: [hold_id],
     ledger,
   });
@@ -350,6 +365,24 @@ export function recordTransfer(ctx: Ctx, person_id: string, value: bigint): void
     visibility: self(person_id),
     data: { person_id, day: today(ctx), value: `${value}` } satisfies TransferRecorded,
   });
+}
+
+/**
+ * A payout of `most` goes to the person: first the town gets back what it advanced, from the account
+ * that pays. Returns how much of the payout that took.
+ */
+export function repayAdvance(ctx: Ctx, person_id: string, from: string, most: bigint): bigint {
+  const owed = ctx.state.relief.advances[person_id] ?? 0n;
+  const value = owed < most ? owed : most;
+  const town = ctx.state.gov.town?.acc;
+  if (value <= 0n || town === undefined) return 0n;
+  ctx.emit({
+    type: 'relief.advance_repaid@1',
+    visibility: self(person_id),
+    data: { person_id, value: `${value}` } satisfies AdvanceRepaid,
+    ledger: [{ op: 'post', asset: NAT, legs: [[from, `-${value}`], [town, `${value}`]] }],
+  });
+  return value;
 }
 
 /** Forget the transfers that no assessment looks at any more. */

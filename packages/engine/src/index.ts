@@ -19,6 +19,7 @@ import { mail } from './state/mail.ts';
 import { market } from './state/market.ts';
 import { orgs } from './state/orgs.ts';
 import { people } from './state/people.ts';
+import { plans as plansState } from './state/plans.ts';
 import { production } from './state/production.ts';
 import { relief } from './state/relief.ts';
 import { social } from './state/social.ts';
@@ -39,9 +40,7 @@ export const PENDING: readonly string[] = [
 ];
 
 /** Slices whose module is not there yet. */
-export const OWNERLESS: readonly ModuleSlice[] = [
-  'plans',
-];
+export const OWNERLESS: readonly ModuleSlice[] = [];
 
 /** What the engine cannot find out by itself yet. What needs a missing part does not happen. */
 export interface Extras {
@@ -52,7 +51,7 @@ export interface Extras {
 
 /** All parts of the engine. Tests put their own next to these. */
 export const engineParts = ({ facts, isPlace }: Extras = {}): EngineParts => ({
-  modules: [people, social, land, market, labor, production, relief, orgs, gov, mail],
+  modules: [people, social, land, market, labor, production, relief, orgs, gov, mail, plansState],
   flows: [needs, persons(facts), marketFlow, laborFlow, productionFlow, farming, spoilage, plans, ...(isPlace ? [travel(isPlace)] : [])],
   mail: (ctx, input) => takeMail(ctx, input, {}),
   genesis,

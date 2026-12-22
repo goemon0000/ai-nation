@@ -162,7 +162,7 @@ describe('registry', () => {
     expect(() => buildRegistry({ ...parts, flows: [...parts.flows, needs] })).toThrow('registered twice');
     expect(() => buildRegistry({ ...parts, modules: [...parts.modules, people] })).toThrow('two owners');
     expect(() => buildRegistry({ ...parts, modules: [{ ...people, refs: {} }, ...others] })).toThrow('no module answers');
-    expect(() => buildRegistry({ ...parts, ownerless: OWNERLESS.slice(1) })).toThrow(`nobody owns slice ${OWNERLESS[0]}`);
+    expect(() => buildRegistry({ ...parts, modules: parts.modules.filter((m) => m.slice !== 'mail') })).toThrow('nobody owns slice mail');
     expect(() => buildRegistry({ ...parts, ownerless: [...OWNERLESS, 'people'] })).toThrow('still named ownerless');
   });
 });

@@ -11,6 +11,7 @@ import type { Contract, Shift } from '../../kernel/slices/labor.ts';
 import type { Facility, Recipe } from '../../kernel/slices/production.ts';
 import { sow, tend, tendedOn } from '../../state/land.ts';
 import { advanceConstruction, bakingWheat, finishRun, roomOf, slotsWanted, startRun } from '../../state/production.ts';
+import { recordActual } from '../../state/plans.ts';
 import { contractOf, settleShift } from './labor.ts';
 
 /** Skill and strength of everybody until the ones of the persons count (E5): 100%. */
@@ -52,8 +53,11 @@ export function beginWork(ctx: Ctx, s: Shift): void {
   if (qty > 0) startRun(ctx, s, facility.id, qty, s.origin);
 }
 
-/** Seed for each empty parcel in the days for it. Then a usual day of care for each crop, and more where slots are left. */
-function farm(ctx: Ctx, holder: string, day: number, worked: number): void {
+/**
+ * Seed for each empty parcel in the days for it. Then a usual day of care for each crop, and more where
+ * slots are left. Returns the slots of care.
+ */
+function farm(ctx: Ctx, holder: string, day: number, worked: number): number {
   const own = byId(ctx.state.land.parcels).filter((p) => p.holder === holder).map((p) => p.id);
   for (const id of own) sow(ctx, id, day);
   const { tend_slots_per_day, tend_slots_max_per_day } = ctx.rules.economy.production.farm;
@@ -67,15 +71,18 @@ function farm(ctx: Ctx, holder: string, day: number, worked: number): void {
       if (want > 0) left -= tend(ctx, id, day, want);
     }
   }
+  return worked - left;
 }
 
-function construct(ctx: Ctx, owner: string, worked: number): void {
+/** Returns the slots that a building could use. */
+function construct(ctx: Ctx, owner: string, worked: number): number {
   let left = worked;
   for (const c of byId(ctx.state.production.constructions)) {
     const slots = c.owner === owner ? Math.min(left, slotsWanted(c)) : 0;
     if (slots > 0) advanceConstruction(ctx, c.id, slots);
     left -= slots;
   }
+  return worked - left;
 }
 
 /** The work of `worked` slots becomes goods, crops and buildings. What the run did not use is free again. */
@@ -85,12 +92,11 @@ function finishWork(ctx: Ctx, s: Shift, c: Contract, worked: number): void {
     const carried = ctx.state.production.facilities[run.facility_id]?.work_acc ?? 0;
     const { units, acc } = produce(ctx, run.recipe, carried, worked, run.qty);
     finishRun(ctx, s.id, units, acc);
+    recordActual(ctx, s.origin, units, 0n);
   }
   if (worked === 0) return;
-  if (c.work === 'farm') farm(ctx, c.employer, s.day, worked);
-  if (c.work === 'construct') construct(ctx, c.employer, worked);
-  // E3: the result of the day for the plan (`recordActual`), and the offers to sell. How much and at
-  // which price is up to the plan of the owner.
+  if (c.work === 'farm') recordActual(ctx, s.origin, farm(ctx, c.employer, s.day, worked), 0n);
+  if (c.work === 'construct') recordActual(ctx, s.origin, construct(ctx, c.employer, worked), 0n);
 }
 
 /** The end of a shift with all that comes of it, on time (`done`) or early (`cancel`, fewer slots). */

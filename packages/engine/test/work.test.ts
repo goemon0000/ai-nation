@@ -77,7 +77,9 @@ const world = options({
     modules: parts.modules.map((m) => {
       if (m === people) return { ...people, appliers: { ...people.appliers, 'test.noted@1': () => {} } };
       if (m !== orgs) return m;
-      const seat = (own: any): void => Object.entries(MANAGER).forEach(([org, n]) => (own.orgs[org].manager = per(n)));
+      // 賃金がいくらでも、承認が要らないようにしておく（承認は authority.test.ts で見る）
+      const approvals = [{ person: null, hourly_wage: 6000n, until_day: 9 }];
+      const seat = (own: any): void => Object.entries(MANAGER).forEach(([org, n]) => Object.assign(own.orgs[org], { manager: per(n), approvals }));
       return { ...orgs, appliers: { ...orgs.appliers, 'test.managers@1': seat } };
     }) as typeof parts.modules,
     flows: [...parts.flows, tester],
@@ -215,7 +217,9 @@ describe('パン焼きと採石', () => {
   it('計画の求人から始まった生産は、その日の計画の手順の物と分かる', () => {
     const s = new Town().goods(BAKERY, { wheat: 40 }).command(1, 'test.planned', { employer: BAKERY, work: 'bake', step: 'produce:bake_bread' });
     s.command(11, 'job.apply', { applications: [{ job_id: 'job_10001' }] }).advance(at(1, 14));
-    expect(of(go(s), 'run.started').map((d) => d.origin)).toEqual([0, 1].map((day) => ({ owner: BAKERY, step: 'produce:bake_bread', day })));
+    const r = go(s);
+    expect(of(r, 'run.started').map((d) => d.origin)).toEqual([0, 1].map((day) => ({ owner: BAKERY, step: 'produce:bake_bread', day })));
+    expect(r.rt.state.plans.actual).toEqual({ [BAKERY]: { 'produce:bake_bread': { 0: { qty: 16, amt: 0n }, 1: { qty: 16, amt: 0n } } } });
   });
 
   it('賃金を払えない勤務は始まらず、小麦も設備も取らない', () => {
@@ -337,6 +341,31 @@ function busyTown(days: number): Town {
   return s.job(FARM, 'farm', [11, 12, 13, 14, 15], shift).job(BAKERY, 'bake', [16], shift)
     .job(QUARRY, 'quarry', [17, 18], shift).job(QUARRY, 'construct', [19, 20], shift);
 }
+
+describe('計画の実績', () => {
+  const planned = (s: Town, employer: Business, work: string, step: string) =>
+    s.command(1, 'test.planned', { employer, work, step }).command(11, 'job.apply', { applications: [{ job_id: 'job_10001' }] });
+  const actual = (s: Script) => go(s).rt.state.plans.actual;
+
+  it('農作業と建設は、使った枠を数える。使わなかった枠と、手で出した求人は数えない', () => {
+    expect(actual(planned(new Town(), FARM, 'farm', 'work:farm').advance(at(0, 14)))).toEqual({ [FARM]: { 'work:farm': { 0: { qty: 16, amt: 0n } } } });
+    const bare = new Town().command(1, 'test.lease', { parcels: Array.from({ length: 10 }, (_, i) => `par_${i + 1}0001`), holder: null });
+    expect(actual(planned(bare, FARM, 'farm', 'work:farm').advance(at(0, 14)))).toEqual({});
+    const site = new Town().goods(QUARRY, { material: 450 }).command(1, 'test.build', { owner: QUARRY, at: at(0, 8) });
+    expect(actual(planned(site, QUARRY, 'construct', 'work:construct').advance(at(0, 14)))).toEqual({ [QUARRY]: { 'work:construct': { 0: { qty: 16, amt: 0n } } } });
+    expect(actual(planned(new Town(), QUARRY, 'construct', 'work:construct').advance(at(0, 14)))).toEqual({});
+    expect(actual(new Town().job(FARM, 'farm', [11]).advance(at(0, 14)))).toEqual({});
+  });
+
+  it('生産は、働いた枠でなく、できた数を数える', () => {
+    expect(actual(planned(new Town(), QUARRY, 'quarry', 'produce:quarry').advance(at(0, 14)))).toEqual({ [QUARRY]: { 'produce:quarry': { 0: { qty: 4, amt: 0n } } } });
+  });
+
+  it('早く帰った日は、できた分だけ', () => {
+    const s = planned(new Town().goods(BAKERY, { wheat: 40 }), BAKERY, 'bake', 'produce:bake_bread').advance(at(0, 11)).leave(SHIFT, 8);
+    expect(actual(s)).toEqual({ [BAKERY]: { 'produce:bake_bread': { 0: { qty: 8, amt: 0n } } } });
+  });
+});
 
 describe('止めても同じ・記録だけで同じ', () => {
   it('全部の種類の勤務と早退', () => {

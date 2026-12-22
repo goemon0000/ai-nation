@@ -19,12 +19,22 @@ export interface Org {
   manager_pay_cap: bigint | null;
   /** Shares on the first day of the season: who gets the payout. */
   payees: Record<string, number>;
+  /** High wages and wages for people close to the manager that a meeting has allowed (organizations.md §6). */
+  approvals: WageApproval[];
   /** Uptime at the last act of the manager. Absent managers are found with it. */
   manager_seen_ms: number;
   /** After a dismissal was voted down: no new vote about this manager until that day. */
   dismissal_rest: { manager: string; until_day: number } | null;
   /** First day of having neither stock nor money, without a break until now; null = it has some. */
   broke_since_day: number | null;
+}
+
+/** A yes of the owners: up to this wage per hour, for one person or, with null, for anybody who is not close to the manager. */
+export interface WageApproval {
+  person: string | null;
+  hourly_wage: bigint;
+  /** Last day it counts. */
+  until_day: number;
 }
 
 /** Shares that went from one holder to another. Whoever dealt with the manager is related to him for 90 days. */
@@ -40,8 +50,8 @@ export type Motion =
   | { topic: 'elect_manager'; candidates: string[] }
   | { topic: 'dismiss_manager'; manager: string }
   | { topic: 'pay_cap'; amount: bigint }
-  /** A contract between the business and somebody who runs it. */
-  | { topic: 'approve_interest'; person: string; subject: string }
+  /** Becomes a `WageApproval` when it passes. */
+  | { topic: 'approve_interest'; person: string | null; hourly_wage: bigint }
   | { topic: 'issue_shares'; holder: string; shares: number; price: bigint }
   | { topic: 'liquidate' };
 

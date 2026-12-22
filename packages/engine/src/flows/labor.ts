@@ -1,6 +1,6 @@
 // Jobs, applications, the hourly matching, shifts and wages (time.md §5, §8 and §9; economy §5).
 import { compareId, DAYS_PER_SEASON, EntityIdString, MINUTES_PER_DAY, MoneyString, tiebreakKey, toGameTime } from '@ai-nation/core';
-import { matchJobs, medianWage, reserveFromFunds, shiftWage, workableSlots, type Applicant, type Commitment, type Job } from '@ai-nation/rules';
+import { matchJobs, reserveFromFunds, shiftWage, workableSlots, type Applicant, type Commitment, type Job } from '@ai-nation/rules';
 import { Type, type Static } from '@sinclair/typebox';
 import { accept, defineCommand, refuse, type Checked, type Command, type Ctx, type Flow, type ReadCtx } from '../kernel/module.ts';
 import type { Application, Contract, JobWish, Shift } from '../kernel/slices/labor.ts';
@@ -11,7 +11,6 @@ import {
   hire,
   lastDay,
   openJob,
-  paidWork,
   planShift,
   setApplications,
   setCapacity,
@@ -22,6 +21,8 @@ import {
   wageToHold,
   type NewJob,
 } from '../state/labor.ts';
+import { managerSeen } from '../state/orgs.ts';
+import { mayOffer, mayWork, medianOf } from './shared/authority.ts';
 import { contractOf, endWork, follow, shiftOf, shiftsOf, skipShift } from './shared/labor.ts';
 import { beginWork, finishShift } from './shared/work.ts';
 
@@ -69,17 +70,6 @@ const ContractBody = Type.Object({ contract_id: EntityIdString }, exact);
 const today = (ctx: ReadCtx): number => toGameTime(ctx.now).day;
 const startOf = (job: Job): number => job.start_day * MINUTES_PER_DAY + job.start_minute;
 
-/**
- * Nobody hires himself, and who manages a business works there only for a wage within the limit that a
- * meeting set, or else within the median of the town (organizations.md §6).
- */
-function mayWork(ctx: ReadCtx, person: string, job: Job): boolean {
-  if (job.employer === person) return false;
-  const org = ctx.state.orgs.orgs[job.employer];
-  if (org?.manager !== person) return true;
-  return job.hourly_wage <= (org.manager_pay_cap ?? medianWage(paidWork(ctx.state), ctx.rules.economy));
-}
-
 function fits(w: JobWish, { job, work }: { job: Job; work: string }): boolean {
   return (
     (w.work === null || w.work === work) &&
@@ -124,10 +114,10 @@ function incomeOf(ctx: ReadCtx, person: string, day: number, shifts: Shift[]): b
   return sum;
 }
 
-function applicantOf(ctx: ReadCtx, person_id: string, day: number): Applicant {
+function applicantOf(ctx: ReadCtx, person_id: string, day: number, median: () => bigint): Applicant {
   const { applications, capacity, previous_employer, jobs } = ctx.state.labor;
   const shifts = shiftsOf(ctx, person_id);
-  const offers = Object.values(jobs).filter((o) => mayWork(ctx, person_id, o.job));
+  const offers = Object.values(jobs).filter((o) => mayWork(ctx, person_id, o.job, median).ok);
   const relief = ctx.state.relief.today;
   return {
     person_id,
@@ -163,11 +153,12 @@ function match(ctx: Ctx): void {
   if (jobs.length === 0 || persons.length === 0) return;
   const day = today(ctx);
   const window = `labor.batch:${ctx.now}`;
+  const median = medianOf(ctx);
   const lot = (id: string, person: string): string => tiebreakKey(ctx.state.world.seed, id, 'job_match', person, 0);
   const { assignments } = matchJobs(
     {
       jobs,
-      applicants: persons.map((id) => applicantOf(ctx, id, day)),
+      applicants: persons.map((id) => applicantOf(ctx, id, day, median)),
       now: ctx.now,
       can_reserve: reserveFromFunds(new Map(jobs.map((j) => [j.payer, fundsOf(ctx, j.payer)]))),
       lots: { person: (id) => lot(window, id), job: (id, job_id) => lot(`${window}:${job_id}`, id) },
@@ -226,6 +217,8 @@ function checkOffer(ctx: ReadCtx, { person_id, payload: p }: Command<Static<type
   const wage = BigInt(hourly_wage);
   const minimum = ctx.state.gov.values?.minimum_hourly_wage ?? 1n;
   if (wage < 1n || wage < minimum) return refuse('RULE_VIOLATION', 'the wage is below the minimum');
+  const high = org && mayOffer(ctx, org, wage, medianOf(ctx));
+  if (high && !high.ok) return high;
   if (!labor.shift_slot_choices.includes(p.slots)) return refuse('RULE_VIOLATION', `a shift has ${labor.shift_slot_choices.join(', ')} slots`);
   if (p.start_minute % labor.slot_minutes !== 0) return refuse('RULE_VIOLATION', `shifts start every ${labor.slot_minutes} minutes`);
   if (p.start_day * MINUTES_PER_DAY + p.start_minute <= ctx.now) return refuse('DEADLINE_PASSED', 'the start is over');
@@ -255,6 +248,7 @@ function checkApply(ctx: ReadCtx, { person_id, payload }: Command<Static<typeof 
   if (payload.applications.length > max) return refuse('QUOTA_EXCEEDED', `at most ${max} applications`);
   const list: Application[] = [];
   const seen = new Set<string>();
+  const median = medianOf(ctx);
   for (const a of payload.applications) {
     if ('wish' in a) {
       const { work = null, employer = null, min_hourly_wage: min, start_between = null } = a.wish;
@@ -264,7 +258,8 @@ function checkApply(ctx: ReadCtx, { person_id, payload }: Command<Static<typeof 
     }
     const offer = ctx.state.labor.jobs[a.job_id];
     if (!offer) return refuse('NOT_FOUND', `no open job ${a.job_id}`);
-    if (!mayWork(ctx, person_id, offer.job)) return refuse('FORBIDDEN', `${a.job_id} is a job of your own`);
+    const may = mayWork(ctx, person_id, offer.job, median);
+    if (!may.ok) return may;
     if (seen.has(a.job_id)) return refuse('RULE_VIOLATION', `${a.job_id} is there twice`);
     seen.add(a.job_id);
     list.push({ job_id: a.job_id });
@@ -317,7 +312,10 @@ export const labor: Flow = {
     'job.offer': defineCommand(OfferBody, {
       budget: 'action',
       check: checkOffer,
-      run: (ctx, offer, cmd) => void openJob(ctx, offer, cmd.person_id),
+      run: (ctx, offer, cmd) => {
+        openJob(ctx, offer, cmd.person_id);
+        managerSeen(ctx, offer.job.employer);
+      },
     }),
     'job.withdraw': defineCommand(JobBody, {
       budget: 'action',
@@ -327,7 +325,11 @@ export const labor: Flow = {
         if (speaksFor(ctx.state, offer.job.employer) !== person_id) return refuse('FORBIDDEN', 'not your offer');
         return accept(offer.id);
       },
-      run: (ctx, id, cmd) => closeJob(ctx, id, 'withdrawn', cmd.person_id),
+      run: (ctx, id, cmd) => {
+        const { employer } = (ctx.state.labor.jobs[id] as { job: Job }).job;
+        closeJob(ctx, id, 'withdrawn', cmd.person_id);
+        managerSeen(ctx, employer);
+      },
     }),
     'job.apply': defineCommand(ApplyBody, {
       budget: 'action',
@@ -348,7 +350,10 @@ export const labor: Flow = {
     'job.dismiss': defineCommand(ContractBody, {
       budget: 'action',
       check: (ctx, cmd) => checkEnd(ctx, cmd, (c) => speaksFor(ctx.state, c.employer) === cmd.person_id),
-      run: (ctx, c) => endWork(ctx, c, 'dismissed'),
+      run: (ctx, c) => {
+        endWork(ctx, c, 'dismissed');
+        managerSeen(ctx, c.employer);
+      },
     }),
   },
 };

@@ -5,14 +5,19 @@ import type { HandledData } from './kernel-events.ts';
 import { refuse, type Command, type CommandError, type CommandOutcome } from './module.ts';
 import { nextDayStart, quotaLeft } from './quota.ts';
 import type { Registry } from './registry.ts';
+import type { ShardState } from './state.ts';
 import type { OpenTx } from './tx.ts';
 
 type CommandInput = Extract<EngineInput, { kind: 'command' }>;
 type Verdict = { used: HandledData['used']; error?: CommandError; outcome?: CommandOutcome };
 
-/** Is the event of a scope that the person belongs to by name? (Not yet: organizations, town.) */
-export function visibleTo(person: string, visibility: string): boolean {
+/** Is the person in the scope of an event? A business: its owners and its manager. (Not yet: the town.) */
+export function visibleTo(state: Readonly<ShardState>, person: string, visibility: string): boolean {
   if (visibility === 'public' || visibility === `self:${person}`) return true;
+  if (visibility.startsWith('org:')) {
+    const org = state.orgs.orgs[visibility.slice('org:'.length)];
+    return org !== undefined && (org.manager === person || org.shares[person] !== undefined);
+  }
   return visibility.startsWith('parties:') && visibility.slice('parties:'.length).split(',').includes(person);
 }
 
@@ -46,7 +51,7 @@ export function runCommand(tx: OpenTx, registry: Registry, input: CommandInput):
     ...(error ? { error } : {}),
     ...(outcome?.window_id !== undefined ? { window_id: outcome.window_id } : {}),
     ...(outcome?.holds ? { holds: outcome.holds } : {}),
-    events: tx.events.filter((e: EventEnvelope) => valid && visibleTo(person_id, e.visibility)).map((e) => e.seq),
+    events: tx.events.filter((e: EventEnvelope) => valid && visibleTo(ctx.state, person_id, e.visibility)).map((e) => e.seq),
   };
 }
 

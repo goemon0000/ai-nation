@@ -27,6 +27,8 @@ export interface ReliefSlice {
   rations: { day: number; imported: number; got: Record<string, RationSource> };
   /** Person -> day -> value given away in the last 90 days. */
   transfers: Record<string, Record<string, bigint>>;
+  /** Owner of shares -> what the town advanced and takes back out of later payouts. No zero entries. */
+  advances: Record<string, bigint>;
 }
 export const emptyRelief = (): ReliefSlice => ({
   today: null,
@@ -34,4 +36,5 @@ export const emptyRelief = (): ReliefSlice => ({
   recent: [],
   rations: { day: 0, imported: 0, got: {} },
   transfers: {},
+  advances: {},
 });

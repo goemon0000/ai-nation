@@ -4,7 +4,7 @@ import { amtToQty, compareAsset, EXT, goodOf, NAT, qtyToAmt, startTrial, type Le
 import { referencePrice, type GoodId, type Side } from '@ai-nation/rules';
 import type { CommonData } from '../kernel/apply.ts';
 import { accept, refuse, type Checked, type Ctx, type NewEvent, type ReadCtx, type StateModule } from '../kernel/module.ts';
-import type { By, Origin } from '../kernel/slices/common.ts';
+import { scopeOf, type By, type Origin } from '../kernel/slices/common.ts';
 import {
   emptyMarketIndex,
   ORDER_MARKETS,
@@ -325,11 +325,6 @@ export const market: StateModule<'market'> = {
 export const nextAuction = (now: number): number => now - (now % HOUR) + HOUR;
 
 /** Who may see what is about one owner only. */
-function scopeOf(owner: string): string {
-  if (owner.startsWith('per_')) return `self:${owner}`;
-  return owner.startsWith('org_') ? `org:${owner}` : `gov:${owner}`;
-}
-
 const free = (ledger: LedgerView, acc: string, good: OrderMarket) =>
   ledger.lots(acc, good).filter((l) => l.asset !== WHEAT_TO_BAKE && l.available > 0n);
 
@@ -488,8 +483,12 @@ export class MarketDraft {
     return accept(change);
   }
 
-  commit(ctx: Ctx): void {
-    for (const e of this.events) ctx.emit(e);
+  /** `manager`: who acts here for a business. The events are then acts of the business, and name the person. */
+  commit(ctx: Ctx, manager: { owner: string; person: string } | null = null): void {
+    for (const e of this.events) {
+      if (!manager) ctx.emit(e);
+      else ctx.emit({ ...e, actor: manager.owner as EntityId, data: { ...e.data, person: manager.person } });
+    }
   }
 }
 
