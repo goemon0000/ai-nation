@@ -1435,22 +1435,24 @@ if (!(jobs >= 1) || wanted.length === 0) {
 const root = realpathSync.native(fileURLToPath(new URL('..', import.meta.url)));
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'ai-nation-mutants-')));
 
-/** A copy of the engine next to links to everything else. */
-function prepare(n, mutant) {
+/** The text of the file with the mutant in it. */
+function changed([name, file, from, to]) {
+  const text = readFileSync(join(root, 'packages/engine/src', file), 'utf8').replaceAll('\r\n', '\n');
+  if (text.split(from).length !== 2) throw new Error(`${name}: the text to replace occurs ${text.split(from).length - 1} times in ${file}`);
+  return text.replace(from, () => to);
+}
+
+/** A copy of the engine next to links to everything else. The copies with a mutant are made from copy 0. */
+function prepare(n, file, text) {
+  const from = n === 0 ? root : join(temp, '0');
   const dir = join(temp, String(n));
   mkdirSync(join(dir, 'packages'), { recursive: true });
-  cpSync(join(root, 'packages/engine/src'), join(dir, 'packages/engine/src'), { recursive: true });
-  cpSync(join(root, 'packages/engine/test'), join(dir, 'packages/engine/test'), { recursive: true });
-  cpSync(join(root, 'packages/engine/package.json'), join(dir, 'packages/engine/package.json'));
-  cpSync(join(root, 'package.json'), join(dir, 'package.json'));
+  cpSync(join(from, 'packages/engine/src'), join(dir, 'packages/engine/src'), { recursive: true });
+  cpSync(join(from, 'packages/engine/test'), join(dir, 'packages/engine/test'), { recursive: true });
+  cpSync(join(from, 'packages/engine/package.json'), join(dir, 'packages/engine/package.json'));
+  cpSync(join(from, 'package.json'), join(dir, 'package.json'));
   for (const name of ['node_modules', 'rules']) symlinkSync(join(root, name), join(dir, name), 'junction');
-  if (mutant) {
-    const [name, file, from, to] = mutant;
-    const path = join(dir, 'packages/engine/src', file);
-    const text = readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
-    if (text.split(from).length !== 2) throw new Error(`${name}: the text to replace occurs ${text.split(from).length - 1} times in ${file}`);
-    writeFileSync(path, text.replace(from, () => to));
-  }
+  if (file) writeFileSync(join(dir, 'packages/engine/src', file), text);
   return dir;
 }
 
@@ -1482,16 +1484,22 @@ function runTests(dir, limit, file) {
   });
 }
 
+/** Far more than the tests need: other work may keep the machine busy. */
+const BASE_LIMIT = 900_000;
+
 let exit = 0;
 try {
-  const dirs = wanted.map((m, i) => prepare(i + 1, m));
+  // All of them now, so that what is run later is what is here now.
+  const texts = wanted.map(changed);
   const begun = Date.now();
-  const base = await runTests(prepare(0, null), 120_000);
+  const base = await runTests(prepare(0), BASE_LIMIT);
   const limit = Math.max(20_000, 6 * (Date.now() - begun));
+  if (base.hung) throw new Error(`the tests without a mutant did not end in ${BASE_LIMIT / 1000} s: is the machine busy?`);
   if (base.code !== 0 || base.ran === 0) throw new Error(`the tests fail without a mutant (${base.ran} tests, ${base.failed.join('; ')})`);
   console.log(`unchanged: ${base.ran} tests pass`);
   let next = 0;
   let missed = 0;
+  let hung = 0;
   await Promise.all(
     Array.from({ length: Math.min(jobs, wanted.length) }, async () => {
       while (next < wanted.length) {
@@ -1501,18 +1509,21 @@ try {
         // A mutant that does not even load says nothing about the tests. One test file may stop while it loads
         // (it runs the engine there): then the failed tests of the others tell.
         const judge = (r) => (r.hung ? 'noticed' : r.code === 0 ? 'MISSED ' : r.failed.length === 0 ? 'BROKEN ' : 'noticed');
-        let r = file && (await runTests(dirs[i], limit, file));
+        const dir = prepare(i + 1, wanted[i][1], texts[i]);
+        let r = file && (await runTests(dir, limit, file));
         let verdict = r && judge(r);
         if (verdict !== 'noticed') {
-          r = await runTests(dirs[i], limit);
+          r = await runTests(dir, limit);
           verdict = judge(r);
         }
+        rmSync(dir, { recursive: true, force: true });
         if (verdict !== 'noticed') missed++;
+        else if (r.hung) hung++;
         console.log(`${verdict} ${wanted[i][0]}${verdict === 'noticed' ? ` (${r.hung ? `did not end in ${limit} ms` : `${r.failed.length}: ${r.failed[0]}`})` : ''}`);
       }
     }),
   );
-  console.log(`check-mutants: ${Math.round((Date.now() - begun) / 1000)} s, ${wanted.length} mutants, ${missed} not noticed`);
+  console.log(`check-mutants: ${Math.round((Date.now() - begun) / 1000)} s, ${wanted.length} mutants, ${missed} not noticed, ${hung} noticed only because they did not end`);
   if (missed) exit = 1;
 } catch (e) {
   console.error(`check-mutants: ${e.message}`);
