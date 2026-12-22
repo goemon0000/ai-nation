@@ -2,7 +2,7 @@
 
 [engine.md](engine.md) を実装する時の細目と、E2 以降の担当が並んで書くための取り決め。engine.md・[time.md](time.md)・[ADR-0014](../adr/0014-engine-structure.md) と食い違ったら、そちらが正しい。
 
-E1 は済んだ（核・人物・食事・創設・試験の道具・全区分の型）。口（§2〜§7）と出来事の表は凍結。変える時はリーダーが全部の試験を回してから変える。
+E1〜E3 は済んだ（E1 = 核・人物・食事・創設・試験の道具・全区分の型。E2・E3 は engine.md §8）。口（§2〜§7）と出来事の表は凍結。変える時はリーダーが全部の試験を回してから変える。
 
 ## 1. 新しい区分を書く手順
 
@@ -12,7 +12,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 4. `src/index.ts` で登録し、`OWNERLESS` と `PENDING` から自分の分を消す。消し忘れも消し過ぎも、起動の時に例外になる。足すのは `engineParts()` の `modules`・`flows` の行。登録表を自分で組む試験も `engineParts()` から作り、変える所だけ差し替える（区分が増えても書き直さなくてよい）。
 5. 試験は `test/<名前>.test.ts`。`npm run check` と `npm run check:mutants` の両方を通す。壊し方を自分の規則の分だけ `scripts/check-mutants.mjs` に足す。
 
-`index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。E3 の割り振りは [engine-e3-plan.md](engine-e3-plan.md)。
+`index.ts`・`check-mutants.mjs` は担当の間で重なるので、取り込みはリーダーがまとめて行う。後の段へ送った物は [engine-later.md](engine-later.md)。
 
 ## 2. 状態と索引
 
@@ -131,7 +131,7 @@ E1 は済んだ（核・人物・食事・創設・試験の道具・全区分�
 ## 11. 走査の検査
 
 - `npm run check:layers`: import の向きが engine.md §2.1 の層に従う。`src/flows` に `.emit(` が無い。`src/state/X.ts` が出す型は自分の `appliers` にある。
-- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（`-j 16` で 532 件・約 11 分。名前の一部で絞れる。`check` には入っていない）。名前の頭（`market:` など）に対応する試験を `LIKELY` に書くと、それを先に 1 本だけ流す。核か harness を変えた時と、区分を足した時に流す。
+- `npm run check:mutants`: エンジンをわざと 1 か所ずつ壊し、試験が気付くかを見る（1,511 件。88 スレッドの機械で `-j 12`・約 1 時間。名前の一部で絞れる。`check` には入っていない）。名前の頭（`market:` など）に対応する試験を `LIKELY` に書くと、それを先に 1 本だけ流す。核か harness を変えた時と、区分を足した時に流す。
 
 ## 12. 古いロットの片付け（日替わり・E2）
 
