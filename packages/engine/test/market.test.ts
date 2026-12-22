@@ -288,7 +288,7 @@ describe('prices', () => {
 });
 
 describe('time', () => {
-  it('leaves orders of the same minute for the next auction', () => {
+  it('leaves orders of the same minute for the next auction (§10-5)', () => {
     const x = new Script([RICH, FARMER]).advance(60);
     place(place(x, 1, o('wheat', 'buy', 150, 1)), 2, o('wheat', 'sell', 150, 1));
     const r = play(x.advance(120));
